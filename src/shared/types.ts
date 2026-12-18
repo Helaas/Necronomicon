@@ -89,6 +89,8 @@ export interface PlayerRoundHistory {
   initialPrediction: number;
   finalPrediction: number;
   tricksWon: number;
+  /** Number of tricks this player would have won had Dynamite not exploded them */
+  dynamitedWins?: number;
   delta: number;
   cumulativeScore: number;
   hit: boolean;
@@ -105,6 +107,8 @@ export interface PlayerState {
   prediction: number | null;
   initialPrediction: number | null;
   tricksWon: number;
+  /** Tricks this round where this player would have won before Dynamite cancelled the trick */
+  dynamitedWins: number;
   readyForNextRound: boolean;
   history: PlayerRoundHistory[];
 }
@@ -172,6 +176,7 @@ export interface PublicPlayerView {
   prediction: number | null;
   initialPrediction: number | null;
   tricksWon: number;
+  dynamitedWins: number;
   readyForNextRound: boolean;
   /** True during resolving_puppeteer when this player has locked in their card to pass */
   hasSelectedPassCard: boolean;

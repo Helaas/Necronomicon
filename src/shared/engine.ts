@@ -66,6 +66,7 @@ export function createInitialGameState(
     prediction: null,
     initialPrediction: null,
     tricksWon: 0,
+    dynamitedWins: 0,
     readyForNextRound: false,
     history: [],
   };
@@ -133,6 +134,7 @@ export function addPlayerToLobby(
     prediction: null,
     initialPrediction: null,
     tricksWon: 0,
+    dynamitedWins: 0,
     readyForNextRound: isBot,
     history: [],
   };
@@ -229,6 +231,7 @@ export function returnToLobby(state: GameState, actorId: string): void {
     p.prediction = null;
     p.initialPrediction = null;
     p.tricksWon = 0;
+    p.dynamitedWins = 0;
     p.readyForNextRound = p.isBot;
     p.history = [];
   }
@@ -260,6 +263,7 @@ export function startGame(
     p.prediction = null;
     p.initialPrediction = null;
     p.tricksWon = 0;
+    p.dynamitedWins = 0;
     p.readyForNextRound = p.isBot;
     p.history = [];
   }
@@ -300,6 +304,7 @@ export function beginRound(
     p.prediction = null;
     p.initialPrediction = null;
     p.tricksWon = 0;
+    p.dynamitedWins = 0;
     p.readyForNextRound = p.isBot;
   }
 
@@ -591,9 +596,10 @@ export function playCard(
   const wouldBeWinner = state.players.find((p) => p.id === outcome.wouldBeWinnerId)!;
   if (outcome.dynamited) {
     state.dynamitedTricksInRound += 1;
+    wouldBeWinner.dynamitedWins = (wouldBeWinner.dynamitedWins ?? 0) + 1;
     addLog(
       state,
-      `Dynamite exploded! Nobody wins Trick ${trick.trickNumber} (${wouldBeWinner.name} leads next).`,
+      `Dynamite exploded! Nobody wins Trick ${trick.trickNumber} (${wouldBeWinner.name} would have won and leads next).`,
       'warning'
     );
   } else {
@@ -857,6 +863,7 @@ export function advanceAfterTrickComplete(state: GameState): void {
       initialPrediction: initialPred,
       finalPrediction: finalPred,
       tricksWon: p.tricksWon,
+      dynamitedWins: p.dynamitedWins ?? 0,
       delta,
       cumulativeScore: p.score,
       hit: finalPred === p.tricksWon,
@@ -942,6 +949,7 @@ export function buildClientGameView(
     prediction: p.prediction,
     initialPrediction: p.initialPrediction,
     tricksWon: p.tricksWon,
+    dynamitedWins: p.dynamitedWins ?? 0,
     readyForNextRound: p.readyForNextRound,
     hasSelectedPassCard: Boolean(puppeteerSelections[p.id]),
     history: p.history,

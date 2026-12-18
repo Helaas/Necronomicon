@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   formatCardName,
   SPECIAL_CARD_META,
@@ -58,6 +58,78 @@ function getRelativeSeatLabel(offsetFromYou: number, totalPlayers: number): stri
   return ratio < 0.5 ? '↖ Upper Left' : 'Upper Right ↗';
 }
 
+interface SweepVector {
+  dx: number;
+  dy: number;
+  rot: number;
+  durationMs: number;
+}
+
+/**
+ * Smoothly glides a newly played card out from its owner's seat onto the table felt,
+ * and sweeps all cards in the completed trick into the winning player's seat (or Dynamite pile).
+ */
+const AnimatedPlayedCard: React.FC<{
+  playerId: string;
+  trickRoundKey: string;
+  sweep: SweepVector | null;
+  children: React.ReactNode;
+}> = ({ playerId, trickRoundKey, sweep, children }) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const seatEl = document.querySelector(`[data-player-seat="${playerId}"]`);
+    if (!seatEl) return;
+
+    const cardRect = el.getBoundingClientRect();
+    const seatRect = seatEl.getBoundingClientRect();
+    if (cardRect.width === 0 || seatRect.width === 0) return;
+
+    const rawDx =
+      seatRect.left + seatRect.width / 2 - (cardRect.left + cardRect.width / 2);
+    const rawDy =
+      seatRect.top + seatRect.height / 2 - (cardRect.top + cardRect.height / 2);
+    const startDx = Math.max(-220, Math.min(220, rawDx * 0.65));
+    const startDy = Math.max(-180, Math.min(180, rawDy * 0.65));
+
+    el.style.transition = 'none';
+    el.style.transform = `translate3d(${startDx.toFixed(1)}px, ${startDy.toFixed(
+      1
+    )}px, 0) scale(0.76)`;
+    el.style.opacity = '0.35';
+
+    // Force reflow before starting enter transition
+    void el.getBoundingClientRect();
+    const raf = window.requestAnimationFrame(() => {
+      if (!ref.current) return;
+      ref.current.style.transition =
+        'transform 290ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 220ms ease-out';
+      ref.current.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      ref.current.style.opacity = '1';
+    });
+
+    return () => window.cancelAnimationFrame(raf);
+  }, [playerId, trickRoundKey]);
+
+  const sweepStyle: React.CSSProperties | undefined = sweep
+    ? {
+        transition: `transform ${sweep.durationMs}ms cubic-bezier(0.42, 0, 0.2, 1), opacity ${sweep.durationMs}ms ease-in`,
+        transform: `translate3d(${sweep.dx.toFixed(1)}px, ${sweep.dy.toFixed(
+          1
+        )}px, 0) scale(0.28) rotate(${sweep.rot}deg)`,
+        opacity: 0.08,
+      }
+    : undefined;
+
+  return (
+    <div ref={ref} className="played-card-motion" style={sweepStyle}>
+      {children}
+    </div>
+  );
+};
+
 function formatPlayedBadge(entry: PlayedTrickCard): string | null {
   if (entry.swappedInByGraveRobber) return 'Swapped in';
   if (entry.effective.shoggothMode) {
@@ -110,6 +182,12 @@ export const GameTable: React.FC<GameTableProps> = ({
   const [showMenu, setShowMenu] = useState(false);
   const [showTrumpInspector, setShowTrumpInspector] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [sweepVectors, setSweepVectors] = useState<Record<string, SweepVector> | null>(
+    null
+  );
+  const [burstTargetId, setBurstTargetId] = useState<string | null>(null);
+  const [showDynamiteShockwave, setShowDynamiteShockwave] = useState(false);
+  const sweepStartedKeyRef = useRef<string | null>(null);
 
   const you = view.players.find((p) => p.id === view.youId) ?? null;
   const isHost = view.youId === view.hostId;
@@ -206,6 +284,126 @@ export const GameTable: React.FC<GameTableProps> = ({
   const displayTrick =
     view.currentTrick ??
     (view.phase === 'trick_complete' ? view.lastCompletedTrick : null);
+
+  const trickRoundKey = displayTrick
+    ? `${view.round}-${displayTrick.trickNumber}`
+    : `${view.round}-0`;
+
+  const triggerTrickSweep = useCallback(
+    (durationMs: number, onAfterSweep?: () => void) => {
+      if (!displayTrick) {
+        onAfterSweep?.();
+        return;
+      }
+
+      // Pick visible destination element: winner's seat, or visible Dynamite set-aside target
+      let targetEl: Element | null = null;
+      if (!displayTrick.dynamited && displayTrick.winnerId) {
+        targetEl = document.querySelector(
+          `[data-player-seat="${displayTrick.winnerId}"]`
+        );
+      } else {
+        const candidates = Array.from(
+          document.querySelectorAll('[data-dynamite-target="true"]')
+        );
+        targetEl =
+          candidates.find((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          }) ?? null;
+      }
+
+      const targetRect = targetEl?.getBoundingClientRect() ?? null;
+      const fallbackX = window.innerWidth * 0.15;
+      const fallbackY = 40;
+      const destX =
+        targetRect && targetRect.width > 0
+          ? targetRect.left + targetRect.width / 2
+          : fallbackX;
+      const destY =
+        targetRect && targetRect.height > 0
+          ? targetRect.top + targetRect.height / 2
+          : fallbackY;
+
+      const slotEls = Array.from(
+        document.querySelectorAll('[data-trick-card-slot]')
+      );
+      const vectors: Record<string, SweepVector> = {};
+      slotEls.forEach((slotEl, idx) => {
+        const pid = slotEl.getAttribute('data-trick-card-slot');
+        if (!pid) return;
+        const r = slotEl.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        vectors[pid] = {
+          dx: destX - cx,
+          dy: destY - cy,
+          rot: (idx - (slotEls.length - 1) / 2) * (displayTrick.dynamited ? 24 : 7),
+          durationMs,
+        };
+      });
+
+      if (displayTrick.dynamited) {
+        setShowDynamiteShockwave(true);
+      }
+      setSweepVectors(vectors);
+
+      window.setTimeout(() => {
+        setBurstTargetId(
+          displayTrick.dynamited
+            ? 'dynamite'
+            : displayTrick.winnerId ?? null
+        );
+      }, Math.round(durationMs * 0.68));
+
+      if (onAfterSweep) {
+        window.setTimeout(() => {
+          onAfterSweep();
+        }, durationMs);
+      }
+    },
+    [displayTrick]
+  );
+
+  useEffect(() => {
+    if (view.phase !== 'trick_complete' || !displayTrick) {
+      setSweepVectors(null);
+      setShowDynamiteShockwave(false);
+      sweepStartedKeyRef.current = null;
+      return;
+    }
+
+    const key = `${view.round}-${displayTrick.trickNumber}`;
+    const autoSweepTimer = window.setTimeout(() => {
+      if (sweepStartedKeyRef.current === key) return;
+      sweepStartedKeyRef.current = key;
+      triggerTrickSweep(720);
+    }, 1600);
+
+    return () => {
+      window.clearTimeout(autoSweepTimer);
+    };
+  }, [view.phase, view.round, displayTrick, triggerTrickSweep]);
+
+  useEffect(() => {
+    if (!burstTargetId) return;
+    const t = window.setTimeout(() => setBurstTargetId(null), 800);
+    return () => window.clearTimeout(t);
+  }, [burstTargetId]);
+
+  const handleSkipTrickWait = () => {
+    const key = displayTrick
+      ? `${view.round}-${displayTrick.trickNumber}`
+      : null;
+    if (key && sweepStartedKeyRef.current !== key) {
+      sweepStartedKeyRef.current = key;
+      triggerTrickSweep(380, () => {
+        sendMessage({ type: 'skip_trick_wait' });
+      });
+    } else {
+      sendMessage({ type: 'skip_trick_wait' });
+    }
+  };
 
   // Exact clockwise play order (1..N) for the current or just-completed trick
   const trickTurnSlots = useMemo(() => {
@@ -312,6 +510,19 @@ export const GameTable: React.FC<GameTableProps> = ({
               ? '…'
               : ''}
           </span>
+
+          {(view.dynamitedTricksInRound > 0 ||
+            (view.phase === 'trick_complete' && displayTrick?.dynamited)) && (
+            <span
+              data-dynamite-target="true"
+              className={`stat-pill dynamite-pill ${
+                burstTargetId === 'dynamite' ? 'dynamite-win-burst' : ''
+              }`}
+              title={`${view.dynamitedTricksInRound} trick(s) blown up by Dynamite and set aside (counted for nobody)`}
+            >
+              🧨 {view.dynamitedTricksInRound} Voided
+            </span>
+          )}
         </div>
 
         <nav className="topbar-actions" aria-label="Game controls">
@@ -520,6 +731,22 @@ export const GameTable: React.FC<GameTableProps> = ({
             <div style={{ color: 'var(--text-muted)' }}>
               Dealer: {dealerPlayer?.name ?? '—'} ★
             </div>
+            {view.dynamitedTricksInRound > 0 && (
+              <div
+                data-dynamite-target="true"
+                className={
+                  burstTargetId === 'dynamite' ? 'dynamite-win-burst' : ''
+                }
+                style={{
+                  marginTop: 3,
+                  color: '#ffb88c',
+                  fontWeight: 700,
+                }}
+                title="Tricks exploded by Dynamite and set aside this round"
+              >
+                🧨 {view.dynamitedTricksInRound} Set Aside
+              </div>
+            )}
           </div>
         </aside>
 
@@ -652,7 +879,10 @@ export const GameTable: React.FC<GameTableProps> = ({
               return (
                 <div
                   key={opp.id}
-                  className={`player-seat-card ${isOppTurn ? 'active-turn' : ''}`}
+                  data-player-seat={opp.id}
+                  className={`player-seat-card ${isOppTurn ? 'active-turn' : ''} ${
+                    burstTargetId === opp.id ? 'seat-win-burst' : ''
+                  }`}
                   style={
                     {
                       '--seat-x': seatCoords.x,
@@ -720,15 +950,25 @@ export const GameTable: React.FC<GameTableProps> = ({
                     )}
                   </div>
                   <div className="seat-bottom-line">
-                    <span className={`bid-chip ${bidStateClass}`}>
-                      {opp.prediction === null
-                        ? view.phase === 'predicting' && isOppTurn
-                          ? 'Bidding…'
-                          : 'Bid: —'
-                        : view.phase === 'predicting'
-                        ? `Bid: ${opp.prediction}`
-                        : `Bid ${opp.prediction} • Won ${opp.tricksWon}`}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                      <span className={`bid-chip ${bidStateClass}`}>
+                        {opp.prediction === null
+                          ? view.phase === 'predicting' && isOppTurn
+                            ? 'Bidding…'
+                            : 'Bid: —'
+                          : view.phase === 'predicting'
+                          ? `Bid: ${opp.prediction}`
+                          : `Bid ${opp.prediction} • Won ${opp.tricksWon}`}
+                      </span>
+                      {(opp.dynamitedWins ?? 0) > 0 && (
+                        <span
+                          className="dynamite-tally-chip"
+                          title={`Would have won ${opp.dynamitedWins} trick(s) blown up by Dynamite (0 pts, led next)`}
+                        >
+                          🧨×{opp.dynamitedWins}
+                        </span>
+                      )}
+                    </div>
                     <span>
                       {opp.score} XP • 🂠{opp.handCount}
                     </span>
@@ -780,46 +1020,67 @@ export const GameTable: React.FC<GameTableProps> = ({
               view.phase !== 'round_summary' &&
               view.phase !== 'game_over' && (
                 <>
-                  {/* Ordered Card Slots (1..N): Spatially Positioned in Front of Each Seat on Desktop! */}
-              <div className="trick-cards-stage spatial-trick-ring">
-                {trickTurnSlots.map((slot) => {
-                  const slotCardSize =
-                    view.players.length >= 5 ? 'small' : 'table';
-                  const ownerLabel =
-                    slot.player.id === view.youId
-                      ? `${slot.order}. You`
-                      : `${slot.order}. ${slot.player.name}`;
-                  const slotStyle = {
-                    '--card-x': slot.cardCoords.x,
-                    '--card-y': slot.cardCoords.y,
-                  } as React.CSSProperties;
+                      {/* Ordered Card Slots (1..N): Spatially Positioned in Front of Each Seat on Desktop! */}
+                  <div className="trick-cards-stage spatial-trick-ring">
+                    {showDynamiteShockwave && (
+                      <div className="dynamite-shockwave-ring" aria-hidden="true" />
+                    )}
+                    {trickTurnSlots.map((slot) => {
+                      const slotCardSize =
+                        view.players.length >= 5 ? 'small' : 'table';
+                      const ownerLabel =
+                        slot.player.id === view.youId
+                          ? `${slot.order}. You`
+                          : `${slot.order}. ${slot.player.name}`;
+                      const slotStyle = {
+                        '--card-x': slot.cardCoords.x,
+                        '--card-y': slot.cardCoords.y,
+                      } as React.CSSProperties;
 
-                  if (slot.played) {
-                    const badge = formatPlayedBadge(slot.played);
-                    const isWinning =
-                      view.phase === 'trick_complete' &&
-                      !displayTrick.dynamited &&
-                      displayTrick.winnerId === slot.player.id;
-                    return (
-                      <div
-                        key={slot.player.id}
-                        className="played-slot"
-                        style={slotStyle}
-                      >
-                        <span className="played-slot-owner">{ownerLabel}</span>
-                        <CardView
-                          card={slot.played.card}
-                          trumpSuit={view.trumpSuit}
-                          doppelgangerTarget={view.doppelgangerTarget}
-                          size={slotCardSize}
-                          winner={isWinning}
-                        />
-                        {badge && (
-                          <span className="played-slot-badge">{badge}</span>
-                        )}
-                      </div>
-                    );
-                  }
+                      if (slot.played) {
+                        const rawBadge = formatPlayedBadge(slot.played);
+                        const isWinning =
+                          view.phase === 'trick_complete' &&
+                          !displayTrick.dynamited &&
+                          displayTrick.winnerId === slot.player.id;
+                        const isDynamiteWouldBeWinner =
+                          view.phase === 'trick_complete' &&
+                          displayTrick.dynamited &&
+                          displayTrick.wouldBeWinnerId === slot.player.id;
+                        const badge = isWinning
+                          ? `👑 Winner${rawBadge ? ` • ${rawBadge}` : ''}`
+                          : isDynamiteWouldBeWinner
+                          ? `⚡ Leads Next (0 pts)`
+                          : rawBadge;
+                        const sweep = sweepVectors?.[slot.player.id] ?? null;
+
+                        return (
+                          <div
+                            key={slot.player.id}
+                            data-trick-card-slot={slot.player.id}
+                            className={`played-slot ${sweep ? 'sweeping' : ''}`}
+                            style={slotStyle}
+                          >
+                            <span className="played-slot-owner">{ownerLabel}</span>
+                            <AnimatedPlayedCard
+                              playerId={slot.player.id}
+                              trickRoundKey={trickRoundKey}
+                              sweep={sweep}
+                            >
+                              <CardView
+                                card={slot.played.card}
+                                trumpSuit={view.trumpSuit}
+                                doppelgangerTarget={view.doppelgangerTarget}
+                                size={slotCardSize}
+                                winner={isWinning}
+                              />
+                            </AnimatedPlayedCard>
+                            {badge && (
+                              <span className="played-slot-badge">{badge}</span>
+                            )}
+                          </div>
+                        );
+                      }
 
                   return (
                     <div
@@ -858,7 +1119,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                     <button
                       type="button"
                       className="btn btn-primary"
-                      onClick={() => sendMessage({ type: 'skip_trick_wait' })}
+                      onClick={handleSkipTrickWait}
                     >
                       Continue →
                     </button>
@@ -1257,7 +1518,18 @@ export const GameTable: React.FC<GameTableProps> = ({
                           {p.name}
                         </td>
                         <td>{latest?.finalPrediction ?? 0}</td>
-                        <td>{latest?.tricksWon ?? 0}</td>
+                        <td>
+                          {latest?.tricksWon ?? 0}
+                          {(latest?.dynamitedWins ?? 0) > 0 && (
+                            <span
+                              className="dynamite-tally-chip"
+                              style={{ marginLeft: 5 }}
+                              title={`Would have won ${latest?.dynamitedWins} trick(s) blown up by Dynamite`}
+                            >
+                              🧨×{latest?.dynamitedWins}
+                            </span>
+                          )}
+                        </td>
                         <td
                           className={
                             (latest?.delta ?? 0) >= 0 ? 'delta-pos' : 'delta-neg'
@@ -1405,7 +1677,10 @@ export const GameTable: React.FC<GameTableProps> = ({
       {/* Bottom Player Dock & Hand */}
       {you && (
         <section
-          className={`player-dock ${isMyTurn ? 'my-turn' : ''}`}
+          data-player-seat={you.id}
+          className={`player-dock ${isMyTurn ? 'my-turn' : ''} ${
+            burstTargetId === you.id ? 'seat-win-burst' : ''
+          }`}
           aria-label="Your status and hand"
         >
           <div className="dock-info-bar">
@@ -1446,6 +1721,14 @@ export const GameTable: React.FC<GameTableProps> = ({
                   ? `Bid: ${you.prediction}`
                   : `Bid ${you.prediction} • Won ${you.tricksWon}`}
               </span>
+              {(you.dynamitedWins ?? 0) > 0 && (
+                <span
+                  className="dynamite-tally-chip"
+                  title={`You would have won ${you.dynamitedWins} trick(s) blown up by Dynamite (0 pts, led next)`}
+                >
+                  🧨×{you.dynamitedWins}
+                </span>
+              )}
               <span style={{ color: 'var(--text-secondary)' }}>{you.score} XP</span>
               {reactions[you.id] && <span>{reactions[you.id].emoji}</span>}
             </div>

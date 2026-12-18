@@ -97,6 +97,14 @@ export const ScorepadModal: React.FC<ScorepadModalProps> = ({ view, onClose }) =
                                 {entry.initialPrediction !== entry.finalPrediction
                                   ? ` (was ${entry.initialPrediction})`
                                   : ''}
+                                {(entry.dynamitedWins ?? 0) > 0 && (
+                                  <span
+                                    style={{ color: 'var(--warning)', fontWeight: 700, marginLeft: 4 }}
+                                    title={`${entry.dynamitedWins} winning trick(s) blown up by Dynamite (did not count toward bid)`}
+                                  >
+                                    🧨×{entry.dynamitedWins}
+                                  </span>
+                                )}
                               </div>
                             </td>
                           );

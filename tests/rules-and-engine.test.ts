@@ -319,8 +319,10 @@ describe('All 9 Expanded Special Cards', () => {
     playCard(state, 'p3', 'dynamite');
     playCard(state, 'p4', 'grave_robber');
 
-    // Trick exploded -> nobody gained a trick, p2 is would-be winner & next leader
+    // Trick exploded -> nobody gained a trick, p2 is would-be winner (recorded in dynamitedWins) & next leader
     expect(state.players.every((p) => p.tricksWon === 0)).toBe(true);
+    expect(state.players[1].dynamitedWins).toBe(1);
+    expect(state.dynamitedTricksInRound).toBe(1);
     expect(state.nextTrickLeaderId).toBe('p2');
 
     // Step 1: Unreliable Narrator prompts p2 (would-be winner)

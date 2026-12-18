@@ -26,7 +26,7 @@ import { GameState } from '../shared/types.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const TRICK_PAUSE_MS = 2200;
+const TRICK_PAUSE_MS = 2650;
 
 interface ManagedRoom {
   state: GameState;
@@ -620,6 +620,7 @@ export class RoomManager {
         if (now - snap.updatedAt > ROOM_TTL_MS) continue;
         for (const p of snap.state.players) {
           p.connected = p.isBot;
+          p.dynamitedWins = p.dynamitedWins ?? 0;
         }
         const room: ManagedRoom = {
           state: snap.state,
