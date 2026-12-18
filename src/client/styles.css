@@ -1671,16 +1671,18 @@ select:focus-visible,
 }
 
 /* =========================================================
-   BOTTOM PLAYER DOCK & HAND
+   BOTTOM PLAYER DOCK & HAND (Constant Height — Zero Table Reflow)
    ========================================================= */
 .player-dock {
+  position: relative;
   flex-shrink: 0;
-  background: linear-gradient(180deg, rgba(16, 13, 28, 0.92) 0%, #0b0912 100%);
+  background: linear-gradient(180deg, rgba(16, 13, 28, 0.95) 0%, #0b0912 100%);
   border-top: 1px solid var(--border-subtle);
   padding: 6px 10px 8px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  z-index: 35;
 }
 
 .player-dock.my-turn {
@@ -1706,31 +1708,72 @@ select:focus-visible,
   font-size: 0.84rem;
 }
 
+@keyframes trayFloatIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* Floating popover anchored above the dock — never resizes the table! */
 .selected-card-tray {
-  max-width: 720px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: rgba(34, 27, 56, 0.96);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100vw - 20px), 660px);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(24, 19, 42, 0.96);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--border-gold);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(242, 207, 126, 0.2);
   display: flex;
   flex-direction: column;
   gap: 8px;
+  z-index: 45;
+  animation: trayFloatIn 0.15s ease-out;
 }
 
-.selected-card-header {
+.selected-card-main-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 0.84rem;
+  gap: 10px;
 }
 
-.selected-card-actions {
+.selected-card-actions,
+.selected-card-inline-cta {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+@media (min-width: 760px) {
+  .selected-card-tray.inline-desktop-action {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 9px 14px;
+  }
+
+  .selected-card-tray.inline-desktop-action .selected-card-main-row {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .selected-card-tray.inline-desktop-action .selected-card-inline-cta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
 }
 
 .hand-scroll-track {
@@ -1739,10 +1782,25 @@ select:focus-visible,
   gap: 6px;
   overflow-x: auto;
   padding: 14px 6px 4px;
+  min-height: 142px;
   max-width: 1060px;
   width: 100%;
   margin: 0 auto;
   scrollbar-width: thin;
+}
+
+.empty-hand-placeholder {
+  width: 100%;
+  align-self: center;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+@media (min-width: 640px) {
+  .hand-scroll-track {
+    min-height: 164px;
+  }
 }
 
 @media (min-width: 720px) {

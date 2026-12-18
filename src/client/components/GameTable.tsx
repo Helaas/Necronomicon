@@ -209,6 +209,18 @@ export const GameTable: React.FC<GameTableProps> = ({
     }
   }, [view.phase]);
 
+  // Allow dismissing the floating card hint popover with Escape
+  useEffect(() => {
+    if (!selectedHandCardId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedHandCardId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedHandCardId]);
+
   // Arrange opponents clockwise starting to your left
   const opponents = useMemo(() => {
     if (!you) return view.players;
@@ -995,7 +1007,14 @@ export const GameTable: React.FC<GameTableProps> = ({
         )}
 
         {/* Center Oval Felt Table Surface */}
-        <main className="oval-felt-surface">
+        <main
+          className="oval-felt-surface"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && selectedHandCardId) {
+              setSelectedHandCardId(null);
+            }
+          }}
+        >
           {/* Subtle Clockwise Arcane Table Compass Watermark */}
           <svg
             className="felt-watermark-svg"
@@ -1749,157 +1768,218 @@ export const GameTable: React.FC<GameTableProps> = ({
             </div>
           </div>
 
-          {/* Selected Card Action & Info Tray */}
-          {selectedCard && (
-            <div className="selected-card-tray">
-              <div className="selected-card-header">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                  {getCardArtworkUrl(selectedCard.kind) && (
-                    <img
-                      src={getCardArtworkUrl(selectedCard.kind)!}
-                      alt=""
-                      className="card-thumb-preview"
-                    />
-                  )}
-                  <div style={{ minWidth: 0 }}>
-                    <strong style={{ color: 'var(--gold-bright)', display: 'block' }}>
-                      {formatCardName(selectedCard)}
-                    </strong>
-                    <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-                      {getCardRuleSummary(selectedCard, view.doppelgangerTarget)}
-                    </span>
+          {/* Floating Selected Card Hint & Action Popover (Never resizes table!) */}
+          {selectedCard && (() => {
+            const legality =
+              view.phase === 'playing' && isMyTurn
+                ? canPlayCard(selectedCard, view.yourHand, view.currentTrick)
+                : { allowed: true };
+            const reqChoice =
+              view.phase === 'playing' && isMyTurn && legality.allowed
+                ? getRequiredChoiceType(selectedCard, view.doppelgangerTarget)
+                : null;
+            const useCompactSingleRow = reqChoice === null;
+
+            return (
+              <div
+                className={`selected-card-tray ${
+                  useCompactSingleRow ? 'inline-desktop-action' : ''
+                }`}
+              >
+                <div className="selected-card-main-row">
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      minWidth: 0,
+                    }}
+                  >
+                    {getCardArtworkUrl(selectedCard.kind) && (
+                      <img
+                        src={getCardArtworkUrl(selectedCard.kind)!}
+                        alt=""
+                        className="card-thumb-preview"
+                        style={{ width: 42, height: 56 }}
+                      />
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <strong
+                        style={{
+                          color: 'var(--gold-bright)',
+                          display: 'block',
+                          fontSize: '0.9rem',
+                        }}
+                      >
+                        {formatCardName(selectedCard)}
+                      </strong>
+                      <span
+                        style={{
+                          color: 'var(--text-secondary)',
+                          fontSize: '0.8rem',
+                          display: 'block',
+                        }}
+                      >
+                        {getCardRuleSummary(selectedCard, view.doppelgangerTarget)}
+                      </span>
+                      {view.phase === 'playing' &&
+                        isMyTurn &&
+                        !legality.allowed && (
+                          <span
+                            style={{
+                              color: 'var(--danger)',
+                              fontSize: '0.82rem',
+                              fontWeight: 700,
+                              display: 'block',
+                              marginTop: 2,
+                            }}
+                          >
+                            {legality.reason}
+                          </span>
+                        )}
+                    </div>
                   </div>
+
+                  {!useCompactSingleRow && (
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{
+                        minHeight: 40,
+                        minWidth: 40,
+                        padding: '2px 10px',
+                        fontSize: '0.8rem',
+                      }}
+                      onClick={() => setSelectedHandCardId(null)}
+                      aria-label="Deselect card"
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  className="btn"
-                  style={{ minHeight: 40, minWidth: 40, padding: '2px 10px', fontSize: '0.8rem' }}
-                  onClick={() => setSelectedHandCardId(null)}
-                  aria-label="Deselect card"
-                >
-                  ✕
-                </button>
-              </div>
 
-              {/* Contextual play buttons when it's your turn to play */}
-              {view.phase === 'playing' && isMyTurn && (() => {
-                const legality = canPlayCard(
-                  selectedCard,
-                  view.yourHand,
-                  view.currentTrick
-                );
-                if (!legality.allowed) {
-                  return (
-                    <div style={{ color: 'var(--danger)', fontSize: '0.85rem', fontWeight: 600 }}>
-                      {legality.reason}
-                    </div>
-                  );
-                }
-
-                const reqChoice = getRequiredChoiceType(
-                  selectedCard,
-                  view.doppelgangerTarget
-                );
-
-                if (reqChoice === 'shoggoth') {
-                  return (
-                    <div className="selected-card-actions">
-                      <button
-                        type="button"
-                        className="btn btn-arcane"
-                        style={{ flex: 1 }}
-                        onClick={() => {
-                          sendMessage({
-                            type: 'play_card',
-                            cardId: selectedCard.id,
-                            choice: { shoggothAs: 'necromancer' },
-                          });
-                          setSelectedHandCardId(null);
-                        }}
-                      >
-                        🔮 Play as Necromancer
-                      </button>
-                      <button
-                        type="button"
-                        className="btn"
-                        style={{ flex: 1 }}
-                        onClick={() => {
-                          sendMessage({
-                            type: 'play_card',
-                            cardId: selectedCard.id,
-                            choice: { shoggothAs: 'lunatic' },
-                          });
-                          setSelectedHandCardId(null);
-                        }}
-                      >
-                        🌙 Play as Lunatic
-                      </button>
-                    </div>
-                  );
-                }
-
-                if (reqChoice === 'suit') {
-                  return (
-                    <div className="suit-choice-grid cols-4">
-                      {SUITS.map((suit) => (
+                {/* Single-row inline actions (normal card play, Puppeteer pass, or close) */}
+                {useCompactSingleRow && (
+                  <div className="selected-card-inline-cta">
+                    {view.phase === 'playing' &&
+                      isMyTurn &&
+                      legality.allowed && (
                         <button
-                          key={suit}
                           type="button"
-                          className={`btn btn-suit-${suit}`}
+                          className="btn btn-primary"
+                          style={{ flex: 1, whiteSpace: 'nowrap' }}
+                          onClick={() => handlePlaySimpleCard(selectedCard)}
+                        >
+                          Play {formatCardName(selectedCard)}
+                        </button>
+                      )}
+
+                    {view.phase === 'resolving_puppeteer' &&
+                      !view.yourSelectedPassCardId && (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          style={{ flex: 1, whiteSpace: 'nowrap' }}
                           onClick={() => {
                             sendMessage({
-                              type: 'play_card',
+                              type: 'submit_puppeteer_pass',
                               cardId: selectedCard.id,
-                              choice: { chosenSuit: suit },
                             });
                             setSelectedHandCardId(null);
                           }}
                         >
-                          Play as {SUIT_META[suit].symbol} {SUIT_META[suit].name}
+                          Pass to {leftNeighbor?.name ?? 'Left'}
                         </button>
-                      ))}
-                    </div>
-                  );
-                }
+                      )}
 
-                return (
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{
+                        minHeight: 48,
+                        minWidth: 48,
+                        padding: '2px 12px',
+                        fontSize: '0.85rem',
+                      }}
+                      onClick={() => setSelectedHandCardId(null)}
+                      aria-label="Deselect card"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+
+                {/* Multi-choice actions for Shoggoth or Puppeteer / Unreliable Narrator */}
+                {reqChoice === 'shoggoth' && (
                   <div className="selected-card-actions">
                     <button
                       type="button"
-                      className="btn btn-primary"
-                      style={{ width: '100%' }}
-                      onClick={() => handlePlaySimpleCard(selectedCard)}
+                      className="btn btn-arcane"
+                      style={{ flex: 1 }}
+                      onClick={() => {
+                        sendMessage({
+                          type: 'play_card',
+                          cardId: selectedCard.id,
+                          choice: { shoggothAs: 'necromancer' },
+                        });
+                        setSelectedHandCardId(null);
+                      }}
                     >
-                      Play {formatCardName(selectedCard)}
+                      🔮 Play as Necromancer
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ flex: 1 }}
+                      onClick={() => {
+                        sendMessage({
+                          type: 'play_card',
+                          cardId: selectedCard.id,
+                          choice: { shoggothAs: 'lunatic' },
+                        });
+                        setSelectedHandCardId(null);
+                      }}
+                    >
+                      🌙 Play as Lunatic
                     </button>
                   </div>
-                );
-              })()}
-
-              {/* Puppeteer Pass Confirmation */}
-              {view.phase === 'resolving_puppeteer' &&
-                !view.yourSelectedPassCardId && (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => {
-                      sendMessage({
-                        type: 'submit_puppeteer_pass',
-                        cardId: selectedCard.id,
-                      });
-                      setSelectedHandCardId(null);
-                    }}
-                  >
-                    Pass {formatCardName(selectedCard)} to {leftNeighbor?.name ?? 'Left'}
-                  </button>
                 )}
-            </div>
-          )}
 
-          {/* Scrollable / Fanned Card Hand */}
-          {view.yourHand.length > 0 && (
-            <div className="hand-scroll-track" role="group" aria-label="Your cards">
-              {view.yourHand.map((card) => {
+                {reqChoice === 'suit' && (
+                  <div className="suit-choice-grid cols-4">
+                    {SUITS.map((suit) => (
+                      <button
+                        key={suit}
+                        type="button"
+                        className={`btn btn-suit-${suit}`}
+                        onClick={() => {
+                          sendMessage({
+                            type: 'play_card',
+                            cardId: selectedCard.id,
+                            choice: { chosenSuit: suit },
+                          });
+                          setSelectedHandCardId(null);
+                        }}
+                      >
+                        Play as {SUIT_META[suit].symbol} {SUIT_META[suit].name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Scrollable / Fanned Card Hand (Constant min-height so table never shifts) */}
+          <div className="hand-scroll-track" role="group" aria-label="Your cards">
+            {view.yourHand.length === 0 ? (
+              <div className="empty-hand-placeholder">
+                {view.phase === 'round_summary' || view.phase === 'game_over'
+                  ? 'Round complete'
+                  : 'All cards played for this round'}
+              </div>
+            ) : (
+              view.yourHand.map((card) => {
                 const legality =
                   view.phase === 'playing' && isMyTurn
                     ? canPlayCard(card, view.yourHand, view.currentTrick)
@@ -1930,9 +2010,9 @@ export const GameTable: React.FC<GameTableProps> = ({
                     }}
                   />
                 );
-              })}
-            </div>
-          )}
+              })
+            )}
+          </div>
         </section>
       )}
     </div>
