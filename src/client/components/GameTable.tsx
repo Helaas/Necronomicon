@@ -31,6 +31,33 @@ interface GameTableProps {
 
 const REACTION_EMOJIS = ['🔮', '🔥', '😱', '💀', '👏', '🐙'];
 
+/**
+ * Computes (x%, y%) around an oval card table where You sit at 6 o'clock (90°),
+ * and seats k = 1..N-1 proceed clockwise (Left -> Top -> Right -> Bottom).
+ */
+function getSeatEllipseCoords(
+  clockwiseOffsetFromYou: number,
+  totalPlayers: number,
+  rxPercent: number,
+  ryPercent: number,
+  cyPercent = 52
+): { x: string; y: string } {
+  const angleDeg = 90 + (clockwiseOffsetFromYou * 360) / totalPlayers;
+  const rad = (angleDeg * Math.PI) / 180;
+  const x = 50 + rxPercent * Math.cos(rad);
+  const y = cyPercent + ryPercent * Math.sin(rad);
+  return { x: `${x.toFixed(1)}%`, y: `${y.toFixed(1)}%` };
+}
+
+function getRelativeSeatLabel(offsetFromYou: number, totalPlayers: number): string {
+  if (offsetFromYou === 0) return 'Your Seat (South)';
+  if (offsetFromYou === 1) return '↖ Your Left';
+  if (offsetFromYou === totalPlayers - 1) return 'Your Right ↘';
+  const ratio = offsetFromYou / totalPlayers;
+  if (Math.abs(ratio - 0.5) < 0.08) return '⬆ Across';
+  return ratio < 0.5 ? '↖ Upper Left' : 'Upper Right ↗';
+}
+
 function formatPlayedBadge(entry: PlayedTrickCard): string | null {
   if (entry.swappedInByGraveRobber) return 'Swapped in';
   if (entry.effective.shoggothMode) {
@@ -120,6 +147,15 @@ export const GameTable: React.FC<GameTableProps> = ({
     return view.players[(you.seatIndex + 1) % view.players.length] ?? null;
   }, [view.players, you]);
 
+  const rightNeighbor = useMemo(() => {
+    if (!you) return null;
+    return (
+      view.players[
+        (you.seatIndex + view.players.length - 1) % view.players.length
+      ] ?? null
+    );
+  }, [view.players, you]);
+
   const selectedCard = useMemo(
     () => view.yourHand.find((c) => c.id === selectedHandCardId) ?? null,
     [view.yourHand, selectedHandCardId]
@@ -138,21 +174,84 @@ export const GameTable: React.FC<GameTableProps> = ({
   );
   const everyonePredicted = view.players.every((p) => p.prediction !== null);
 
-  const forbiddenBid = useMemo(() => {
-    if (view.phase !== 'predicting' || !isMyTurn) return null;
-    const predictedCount = view.players.filter((p) => p.prediction !== null).length;
-    const isLast = predictedCount === view.players.length - 1;
+  // Players ordered in exact clockwise sequential bidding order:
+  // #1 (left of dealer) -> #2 -> ... -> #N (Dealer / Starting Marker bids last)
+  const biddingOrderPlayers = useMemo(() => {
+    const count = view.players.length;
+    if (count === 0) return [];
+    const ordered = [];
+    for (let offset = 1; offset <= count; offset++) {
+      ordered.push(view.players[(view.dealerIndex + offset) % count]);
+    }
+    return ordered;
+  }, [view.players, view.dealerIndex]);
+
+  // Forbidden bid for whoever is the final predictor (the dealer) so everyone can see it
+  const dealerForbiddenBid = useMemo(() => {
+    if (view.phase !== 'predicting') return null;
+    const nonDealerPredictions = biddingOrderPlayers
+      .slice(0, -1)
+      .map((p) => p.prediction);
+    if (nonDealerPredictions.some((pred) => pred === null)) return null;
     return getForbiddenPrediction(
       view.round,
-      view.players.map((p) => p.prediction),
-      isLast,
+      nonDealerPredictions,
+      true,
       view.settings.enforcePredictionRestriction
     );
-  }, [view, isMyTurn]);
+  }, [view.phase, view.round, view.settings.enforcePredictionRestriction, biddingOrderPlayers]);
+
+  const forbiddenBid = isMyTurn ? dealerForbiddenBid : null;
 
   const displayTrick =
     view.currentTrick ??
     (view.phase === 'trick_complete' ? view.lastCompletedTrick : null);
+
+  // Exact clockwise play order (1..N) for the current or just-completed trick
+  const trickTurnSlots = useMemo(() => {
+    if (!displayTrick || view.players.length === 0) return [];
+    const leader = view.players.find((p) => p.id === displayTrick.leaderId);
+    if (!leader) return [];
+    const count = view.players.length;
+    const playedByPlayerId = new Map(
+      displayTrick.cards.map((entry) => [entry.playerId, entry])
+    );
+
+    return Array.from({ length: count }, (_, offset) => {
+      const player = view.players[(leader.seatIndex + offset) % count];
+      const played = playedByPlayerId.get(player.id) ?? null;
+      const isCurrent =
+        view.phase === 'playing' && !played && view.activePlayerId === player.id;
+      const offsetFromYou = you
+        ? (player.seatIndex - you.seatIndex + count) % count
+        : offset;
+      // Inner card-drop ring coordinates on the desktop oval felt
+      const cardCoords = getSeatEllipseCoords(
+        offsetFromYou,
+        count,
+        count >= 5 ? 34 : 30,
+        count >= 5 ? 35 : 32,
+        50
+      );
+      return {
+        order: offset + 1,
+        isLead: offset === 0,
+        isLast: offset === count - 1,
+        player,
+        played,
+        isCurrent,
+        cardCoords,
+      };
+    });
+  }, [displayTrick, view.players, view.phase, view.activePlayerId, you]);
+
+  const trickOrderByPlayerId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const slot of trickTurnSlots) {
+      map.set(slot.player.id, slot.order);
+    }
+    return map;
+  }, [trickTurnSlots]);
 
   const handlePlaySimpleCard = (card: Card) => {
     const reqChoice = getRequiredChoiceType(card, view.doppelgangerTarget);
@@ -205,7 +304,13 @@ export const GameTable: React.FC<GameTableProps> = ({
 
           <span className="stat-pill" title="Sum of predicted tricks vs total tricks">
             Bids: {totalPredicted}/{view.round}
-            {!everyonePredicted && view.phase === 'predicting' ? '…' : ''}
+            {everyonePredicted && totalPredicted !== view.round
+              ? totalPredicted > view.round
+                ? ` (+${totalPredicted - view.round})`
+                : ` (${totalPredicted - view.round})`
+              : !everyonePredicted && view.phase === 'predicting'
+              ? '…'
+              : ''}
           </span>
         </div>
 
@@ -359,95 +464,96 @@ export const GameTable: React.FC<GameTableProps> = ({
         </div>
       )}
 
-      {/* Opponents Strip */}
-      {opponents.length > 0 && (
-        <section className="opponents-strip" aria-label="Opponents">
-          {opponents.map((opp) => {
-            const isOppTurn = view.activePlayerId === opp.id;
-            const isDealer = opp.seatIndex === view.dealerIndex;
-            const bidStateClass =
-              opp.prediction === null
-                ? ''
-                : opp.tricksWon === opp.prediction
-                ? 'hit'
-                : opp.tricksWon > opp.prediction
-                ? 'over'
-                : '';
-            const reaction = reactions[opp.id];
+      {/* Tabletop Stage: True Oval Card Table on Desktop, Compact Horseshoe Felt on Mobile */}
+      <div className="tabletop-stage">
+        {you && leftNeighbor && rightNeighbor && opponents.length > 0 && (
+          <div className="seating-caption">
+            <span>
+              ↖ Left: <strong>{leftNeighbor.name}</strong>
+            </span>
+            <span>↻ Clockwise Table</span>
+            <span>
+              Right: <strong>{rightNeighbor.name}</strong> ↘
+            </span>
+          </div>
+        )}
 
-            return (
+        {/* Physical Deck & Revealed Trump Card on the Side of the Table (Desktop) */}
+        <aside
+          className="table-deck-widget"
+          aria-label="Deck and revealed trump card"
+        >
+          <div className="deck-stack-visual">
+            {view.remainingDeckCount > 0 && (
               <div
-                key={opp.id}
-                className={`player-seat-card ${isOppTurn ? 'active-turn' : ''}`}
+                className="deck-facedown-pile"
+                title={`${view.remainingDeckCount} face-down cards remaining`}
               >
-                {reaction && (
-                  <div className="reaction-bubble" aria-live="polite">
-                    {reaction.emoji}
-                  </div>
-                )}
-                <div className="seat-top-line">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                    <span
-                      className={`status-dot ${opp.connected ? 'online' : 'offline'}`}
-                    />
-                    <span className="seat-name" title={opp.name}>
-                      {opp.name}
-                    </span>
-                  </div>
-                  {isDealer && (
-                    <span
-                      title="Starting Marker (Dealer)"
-                      style={{ color: 'var(--gold-bright)', fontSize: '0.8rem', fontWeight: 700 }}
-                    >
-                      ★
-                    </span>
-                  )}
-                </div>
-                <div className="seat-bottom-line">
-                  <span className={`bid-chip ${bidStateClass}`}>
-                    {opp.prediction === null
-                      ? 'Bid: —'
-                      : `${opp.tricksWon}/${opp.prediction}`}
-                  </span>
-                  <span>
-                    {opp.score} XP • 🂠{opp.handCount}
-                  </span>
-                </div>
+                {view.remainingDeckCount}
               </div>
-            );
-          })}
-        </section>
-      )}
+            )}
+            {view.trumpCardOnDeck && (
+              <div
+                style={{
+                  marginLeft: view.remainingDeckCount > 0 ? -14 : 0,
+                  transform: 'rotate(6deg) scale(0.82)',
+                  transformOrigin: 'center',
+                }}
+              >
+                <CardView card={view.trumpCardOnDeck} size="small" />
+              </div>
+            )}
+          </div>
+          <div style={{ fontSize: '0.76rem', lineHeight: 1.35 }}>
+            <div style={{ fontWeight: 800, color: 'var(--gold-bright)' }}>
+              {view.trumpSuit
+                ? `${SUIT_META[view.trumpSuit].symbol} ${
+                    SUIT_META[view.trumpSuit].name
+                  } Trump`
+                : '∅ No Trump'}
+            </div>
+            <div style={{ color: 'var(--text-secondary)' }}>
+              {view.trumpCardOnDeck
+                ? formatCardName(view.trumpCardOnDeck)
+                : 'All cards dealt'}
+            </div>
+            <div style={{ color: 'var(--text-muted)' }}>
+              Dealer: {dealerPlayer?.name ?? '—'} ★
+            </div>
+          </div>
+        </aside>
 
-      {/* Center Ritual Arena */}
-      <main className="center-arena">
-        {/* Active or Just-Completed Trick */}
+        {/* Top-Right Trick Status & Play Order HUD on Desktop (Inline inside felt on Mobile) */}
         {displayTrick &&
           view.phase !== 'round_summary' &&
           view.phase !== 'game_over' && (
-            <>
+            <div className="trick-hud-group">
               <div className="arena-status-line" role="status" aria-live="polite">
                 {view.phase === 'trick_complete' ? (
                   displayTrick.dynamited ? (
                     <strong style={{ color: 'var(--warning)' }}>
-                      💥 Dynamite Exploded! Nobody wins Trick #{displayTrick.trickNumber} —{' '}
+                      💥 Dynamite! Nobody wins Trick #{displayTrick.trickNumber} —{' '}
                       {
-                        view.players.find((p) => p.id === displayTrick.wouldBeWinnerId)
-                          ?.name
+                        view.players.find(
+                          (p) => p.id === displayTrick.wouldBeWinnerId
+                        )?.name
                       }{' '}
                       leads next!
                     </strong>
                   ) : (
                     <strong style={{ color: 'var(--gold-bright)' }}>
                       ✦{' '}
-                      {view.players.find((p) => p.id === displayTrick.winnerId)?.name}{' '}
+                      {
+                        view.players.find((p) => p.id === displayTrick.winnerId)
+                          ?.name
+                      }{' '}
                       wins Trick #{displayTrick.trickNumber}!
                     </strong>
                   )
                 ) : displayTrick.suitLockedFree ? (
                   'Trick #' +
                   displayTrick.trickNumber +
-                  ' • Free Play — Any card may be played'
+                  ' • Free Play — Any card allowed'
                 ) : displayTrick.leadSuit ? (
                   <span>
                     Trick #{displayTrick.trickNumber} • Lead Suit:{' '}
@@ -461,45 +567,319 @@ export const GameTable: React.FC<GameTableProps> = ({
                     activePlayer?.name ?? 'Leader'
                   } leads`
                 ) : (
-                  `Trick #${displayTrick.trickNumber} — Open lead (next suited card sets lead suit)`
+                  `Trick #${displayTrick.trickNumber} — Open lead (next suited card sets lead)`
                 )}
               </div>
 
-              <div className="trick-cards-stage">
-                {displayTrick.cards.map((entry, idx) => {
-                  const owner = view.players.find((p) => p.id === entry.playerId);
-                  const badge = formatPlayedBadge(entry);
-                  const isWinning =
-                    view.phase === 'trick_complete' &&
-                    !displayTrick.dynamited &&
-                    displayTrick.winnerId === entry.playerId;
-                  return (
-                    <div key={`${entry.playerId}-${idx}`} className="played-slot">
-                      <span className="played-slot-owner">
-                        {idx + 1}. {owner?.name ?? 'Player'}
+              {trickTurnSlots.length > 0 && (
+                <div className="trick-order-bar" aria-label="Trick play order">
+                  {trickTurnSlots.map((slot, idx) => {
+                    const shortName =
+                      slot.player.id === view.youId
+                        ? 'You'
+                        : slot.player.name.split(' ')[0];
+                    return (
+                      <React.Fragment key={slot.player.id}>
+                        {idx > 0 && (
+                          <span className="trick-order-arrow" aria-hidden="true">
+                            →
+                          </span>
+                        )}
+                        <span
+                          className={`trick-order-step ${
+                            slot.played
+                              ? 'played'
+                              : slot.isCurrent
+                              ? 'active'
+                              : ''
+                          }`}
+                        >
+                          {slot.order}. {shortName}
+                          {slot.played ? ' ✓' : slot.isCurrent ? ' ●' : ''}
+                        </span>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+        {/* Seated Opponents Placed Clockwise Around the Table Perimeter */}
+        {opponents.length > 0 && (
+          <section
+            className="table-seats-ring"
+            aria-label="Opponents seated clockwise around the table"
+          >
+            {opponents.map((opp, idx) => {
+              const offsetFromYou = idx + 1;
+              const totalPlayers = view.players.length;
+              const seatCoords = getSeatEllipseCoords(
+                offsetFromYou,
+                totalPlayers,
+                41.5,
+                39.5,
+                52
+              );
+              const posLabel = getRelativeSeatLabel(offsetFromYou, totalPlayers);
+              const isOppTurn = view.activePlayerId === opp.id;
+              const isDealer = opp.seatIndex === view.dealerIndex;
+
+              const trickOrder = trickOrderByPlayerId.get(opp.id);
+              const showPlayOrder =
+                trickOrder !== undefined &&
+                view.phase !== 'predicting' &&
+                view.phase !== 'choosing_trump' &&
+                view.phase !== 'deep_one_trigger' &&
+                view.phase !== 'round_summary' &&
+                view.phase !== 'game_over';
+
+              const bidOrderIdx = biddingOrderPlayers.findIndex(
+                (bp) => bp.id === opp.id
+              );
+
+              const bidStateClass =
+                opp.prediction === null
+                  ? ''
+                  : opp.tricksWon === opp.prediction
+                  ? 'hit'
+                  : opp.tricksWon > opp.prediction
+                  ? 'over'
+                  : '';
+              const reaction = reactions[opp.id];
+              const visibleCardBacks = Math.min(opp.handCount, 8);
+
+              return (
+                <div
+                  key={opp.id}
+                  className={`player-seat-card ${isOppTurn ? 'active-turn' : ''}`}
+                  style={
+                    {
+                      '--seat-x': seatCoords.x,
+                      '--seat-y': seatCoords.y,
+                    } as React.CSSProperties
+                  }
+                >
+                  {reaction && (
+                    <div className="reaction-bubble" aria-live="polite">
+                      {reaction.emoji}
+                    </div>
+                  )}
+                  <div className="seat-position-row">
+                    <span className="seat-pos-tag">{posLabel}</span>
+                    {showPlayOrder ? (
+                      <span
+                        className={`seat-order-tag ${isOppTurn ? 'is-now' : ''}`}
+                        title={`Plays #${trickOrder} in this trick`}
+                      >
+                        {trickOrder === 1
+                          ? '1st Lead'
+                          : trickOrder === totalPlayers
+                          ? `${trickOrder}th Last`
+                          : `Plays #${trickOrder}`}
                       </span>
-                      <CardView
-                        card={entry.card}
-                        trumpSuit={view.trumpSuit}
-                        doppelgangerTarget={view.doppelgangerTarget}
-                        size="table"
-                        winner={isWinning}
+                    ) : view.phase === 'predicting' && bidOrderIdx !== -1 ? (
+                      <span
+                        className={`seat-order-tag ${isOppTurn ? 'is-now' : ''}`}
+                      >
+                        {bidOrderIdx === totalPlayers - 1
+                          ? 'Bids Last'
+                          : `Bids #${bidOrderIdx + 1}`}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="seat-top-line">
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        minWidth: 0,
+                      }}
+                    >
+                      <span
+                        className={`status-dot ${
+                          opp.connected ? 'online' : 'offline'
+                        }`}
                       />
-                      {badge && <span className="played-slot-badge">{badge}</span>}
+                      <span className="seat-name" title={opp.name}>
+                        {opp.name}
+                      </span>
+                    </div>
+                    {isDealer && (
+                      <span
+                        title="Starting Marker (Dealer — Bids Last)"
+                        style={{
+                          color: 'var(--gold-bright)',
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        ★ Dealer
+                      </span>
+                    )}
+                  </div>
+                  <div className="seat-bottom-line">
+                    <span className={`bid-chip ${bidStateClass}`}>
+                      {opp.prediction === null
+                        ? view.phase === 'predicting' && isOppTurn
+                          ? 'Bidding…'
+                          : 'Bid: —'
+                        : view.phase === 'predicting'
+                        ? `Bid: ${opp.prediction}`
+                        : `Bid ${opp.prediction} • Won ${opp.tricksWon}`}
+                    </span>
+                    <span>
+                      {opp.score} XP • 🂠{opp.handCount}
+                    </span>
+                  </div>
+                  {visibleCardBacks > 0 && (
+                    <div className="mini-hand-fan" aria-hidden="true">
+                      {Array.from({ length: visibleCardBacks }, (_, bIdx) => {
+                        const mid = (visibleCardBacks - 1) / 2;
+                        const deg = (bIdx - mid) * 4;
+                        return (
+                          <span
+                            key={bIdx}
+                            className="mini-card-back"
+                            style={{ transform: `rotate(${deg}deg)` }}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        )}
+
+        {/* Center Oval Felt Table Surface */}
+        <main className="oval-felt-surface">
+          {/* Subtle Clockwise Arcane Table Compass Watermark */}
+          <svg
+            className="felt-watermark-svg"
+            viewBox="0 0 200 200"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <circle cx="100" cy="100" r="88" stroke="#f2cf7e" strokeWidth="1.2" strokeDasharray="5 4" />
+            <circle cx="100" cy="100" r="62" stroke="#f2cf7e" strokeWidth="0.9" />
+            <polygon points="100,24 114,86 176,100 114,114 100,176 86,114 24,100 86,86" stroke="#f2cf7e" strokeWidth="1" />
+            {/* Clockwise directional arrowheads around the ring */}
+            <path d="M96 9 L105 12 L97 16" stroke="#f2cf7e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M191 96 L188 105 L184 97" stroke="#f2cf7e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M104 191 L95 188 L103 184" stroke="#f2cf7e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M9 104 L12 95 L16 103" stroke="#f2cf7e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+
+          <div className="center-arena-content">
+            {/* Active or Just-Completed Trick */}
+            {displayTrick &&
+              view.phase !== 'round_summary' &&
+              view.phase !== 'game_over' && (
+                <>
+                  {/* Ordered Card Slots (1..N): Spatially Positioned in Front of Each Seat on Desktop! */}
+              <div className="trick-cards-stage spatial-trick-ring">
+                {trickTurnSlots.map((slot) => {
+                  const slotCardSize =
+                    view.players.length >= 5 ? 'small' : 'table';
+                  const ownerLabel =
+                    slot.player.id === view.youId
+                      ? `${slot.order}. You`
+                      : `${slot.order}. ${slot.player.name}`;
+                  const slotStyle = {
+                    '--card-x': slot.cardCoords.x,
+                    '--card-y': slot.cardCoords.y,
+                  } as React.CSSProperties;
+
+                  if (slot.played) {
+                    const badge = formatPlayedBadge(slot.played);
+                    const isWinning =
+                      view.phase === 'trick_complete' &&
+                      !displayTrick.dynamited &&
+                      displayTrick.winnerId === slot.player.id;
+                    return (
+                      <div
+                        key={slot.player.id}
+                        className="played-slot"
+                        style={slotStyle}
+                      >
+                        <span className="played-slot-owner">{ownerLabel}</span>
+                        <CardView
+                          card={slot.played.card}
+                          trumpSuit={view.trumpSuit}
+                          doppelgangerTarget={view.doppelgangerTarget}
+                          size={slotCardSize}
+                          winner={isWinning}
+                        />
+                        {badge && (
+                          <span className="played-slot-badge">{badge}</span>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={slot.player.id}
+                      className="played-slot"
+                      style={slotStyle}
+                    >
+                      <span className="played-slot-owner">{ownerLabel}</span>
+                      <div
+                        className={`empty-trick-slot size-${slotCardSize} ${
+                          slot.isCurrent ? 'active-slot' : ''
+                        }`}
+                        aria-label={`${ownerLabel} ${
+                          slot.isCurrent ? 'playing now' : 'upcoming'
+                        }`}
+                      >
+                        <span className="empty-slot-num">#{slot.order}</span>
+                        <span className="empty-slot-status">
+                          {slot.isCurrent
+                            ? slot.player.id === view.youId
+                              ? 'Your Turn'
+                              : 'Playing…'
+                            : slot.isLead
+                            ? 'Leads'
+                            : slot.isLast
+                            ? 'Plays Last'
+                            : 'Waiting'}
+                        </span>
+                      </div>
                     </div>
                   );
                 })}
-              </div>
 
-              {view.phase === 'trick_complete' && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => sendMessage({ type: 'skip_trick_wait' })}
-                >
-                  Continue →
-                </button>
-              )}
+                <div className="spatial-trick-center-hub">
+                  {view.phase === 'trick_complete' ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => sendMessage({ type: 'skip_trick_wait' })}
+                    >
+                      Continue →
+                    </button>
+                  ) : displayTrick.leadSuit ? (
+                    <span
+                      className={`stat-pill trump-${displayTrick.leadSuit}`}
+                      style={{ fontSize: '0.78rem', padding: '4px 10px' }}
+                    >
+                      Lead: {SUIT_META[displayTrick.leadSuit].symbol}{' '}
+                      {SUIT_META[displayTrick.leadSuit].name}
+                    </span>
+                  ) : displayTrick.suitLockedFree ? (
+                    <span
+                      className="stat-pill"
+                      style={{ fontSize: '0.76rem', padding: '4px 10px' }}
+                    >
+                      Free Play
+                    </span>
+                  ) : null}
+                </div>
+              </div>
             </>
           )}
 
@@ -591,49 +971,139 @@ export const GameTable: React.FC<GameTableProps> = ({
           <div className="phase-prompt-card" role="region" aria-label="Trick Prediction">
             <h2 className="prompt-title">
               {isMyTurn
-                ? `Predict Your Tricks (Round ${view.round})`
-                : `${activePlayer?.name} is predicting...`}
+                ? `Your Turn to Bid — Round ${view.round}`
+                : `Sequential Bidding — Round ${view.round}`}
             </h2>
-            {isMyTurn ? (
-              <>
-                <p className="prompt-desc">
-                  Current total predicted: <strong>{totalPredicted}</strong> of{' '}
-                  <strong>{view.round}</strong> tricks.
-                  {forbiddenBid !== null && (
-                    <span style={{ color: 'var(--warning)', display: 'block', marginTop: 2 }}>
-                      You cannot bid {forbiddenBid} (total predictions cannot equal {view.round}).
-                    </span>
-                  )}
-                </p>
-                <div className="prediction-grid">
-                  {Array.from({ length: view.round + 1 }, (_, bid) => {
-                    const isForbidden = forbiddenBid === bid;
-                    return (
-                      <button
-                        key={bid}
-                        type="button"
-                        disabled={isForbidden}
-                        className={`btn bid-btn ${isForbidden ? 'forbidden' : ''}`}
-                        onClick={() =>
-                          sendMessage({ type: 'submit_prediction', prediction: bid })
-                        }
-                        aria-label={
-                          isForbidden
-                            ? `Predict ${bid} tricks (forbidden because total would equal ${view.round})`
-                            : `Predict ${bid} ${bid === 1 ? 'trick' : 'tricks'}`
-                        }
-                      >
-                        {bid}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            ) : (
-              <p className="prompt-desc">
-                Predictions proceed clockwise starting left of{' '}
-                <strong>{dealerPlayer?.name}</strong>.
-              </p>
+
+            {/* Prominent Trump Suit Reminder Banner Right Inside the Bidding Card */}
+            <div
+              className={`bidding-trump-banner ${
+                view.trumpSuit ? `trump-${view.trumpSuit}` : ''
+              }`}
+            >
+              <strong>
+                {view.trumpSuit
+                  ? `${SUIT_META[view.trumpSuit].symbol} Trump Suit: ${
+                      SUIT_META[view.trumpSuit].name
+                    }`
+                  : '∅ No Trump Suit This Round'}
+              </strong>
+              <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>
+                {view.trumpCardOnDeck
+                  ? `Deck: ${formatCardName(view.trumpCardOnDeck)}`
+                  : 'All cards dealt'}
+              </span>
+            </div>
+
+            {/* Clockwise Sequential Bidding Order (#1 Left of Dealer -> Last: Dealer) */}
+            <ol className="bidding-order-list" aria-label="Sequential bidding order">
+              {biddingOrderPlayers.map((p, idx) => {
+                const isLastDealer = idx === biddingOrderPlayers.length - 1;
+                const isCurrentBidder = p.id === view.activePlayerId;
+                const hasBid = p.prediction !== null;
+                const isYouRow = p.id === view.youId;
+                const rowState = hasBid
+                  ? 'done'
+                  : isCurrentBidder
+                  ? 'current'
+                  : 'upcoming';
+
+                return (
+                  <li key={p.id} className={`bidding-row ${rowState}`}>
+                    <div className="bidding-row-left">
+                      <span className="bidding-order-num">{idx + 1}</span>
+                      <span className="bidding-player-name">{p.name}</span>
+                      {isYouRow && (
+                        <span className="bidding-role-tag you-tag">You</span>
+                      )}
+                      {isLastDealer && (
+                        <span
+                          className="bidding-role-tag dealer-tag"
+                          title="Holds the Starting Marker and bids last"
+                        >
+                          ★ Dealer
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="bidding-row-right">
+                      {hasBid ? (
+                        <>
+                          {p.prediction! > 0 && p.prediction! <= 8 && (
+                            <span className="bidding-chips-pips" aria-hidden="true">
+                              {Array.from({ length: p.prediction! }, (_, pipIdx) => (
+                                <span key={pipIdx} className="prediction-pip" />
+                              ))}
+                            </span>
+                          )}
+                          <span
+                            className={`bidding-value-pill ${
+                              p.prediction === 0 ? 'zero' : ''
+                            }`}
+                          >
+                            Bid {p.prediction}
+                          </span>
+                        </>
+                      ) : isCurrentBidder ? (
+                        <span className="bidding-status-active">
+                          {isYouRow ? '👉 Your bid' : '⏳ Bidding…'}
+                        </span>
+                      ) : (
+                        <span className="bidding-status-waiting">
+                          {isLastDealer ? 'Bids last' : 'Waiting'}
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+
+            {/* Running Total & Dealer Restriction Summary */}
+            <div className="bidding-summary-bar">
+              <span>
+                Total bid so far: <strong style={{ color: '#fff' }}>{totalPredicted}</strong>{' '}
+                / <strong>{view.round}</strong> {view.round === 1 ? 'trick' : 'tricks'}
+              </span>
+              {dealerForbiddenBid !== null ? (
+                <span style={{ color: 'var(--warning)', fontWeight: 700 }}>
+                  {isMyTurn
+                    ? `★ Cannot bid ${dealerForbiddenBid} (sum ≠ ${view.round})`
+                    : `★ ${dealerPlayer?.name} cannot bid ${dealerForbiddenBid}`}
+                </span>
+              ) : (
+                <span style={{ color: 'var(--text-muted)' }}>
+                  {view.settings.enforcePredictionRestriction
+                    ? `Total cannot equal ${view.round}`
+                    : 'No bid restriction'}
+                </span>
+              )}
+            </div>
+
+            {isMyTurn && (
+              <div className="prediction-grid">
+                {Array.from({ length: view.round + 1 }, (_, bid) => {
+                  const isForbidden = forbiddenBid === bid;
+                  return (
+                    <button
+                      key={bid}
+                      type="button"
+                      disabled={isForbidden}
+                      className={`btn bid-btn ${isForbidden ? 'forbidden' : ''}`}
+                      onClick={() =>
+                        sendMessage({ type: 'submit_prediction', prediction: bid })
+                      }
+                      aria-label={
+                        isForbidden
+                          ? `Predict ${bid} tricks (forbidden because total would equal ${view.round})`
+                          : `Predict ${bid} ${bid === 1 ? 'trick' : 'tricks'}`
+                      }
+                    >
+                      {bid}
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
@@ -928,7 +1398,9 @@ export const GameTable: React.FC<GameTableProps> = ({
             </div>
           </div>
         )}
-      </main>
+          </div>
+        </main>
+      </div>
 
       {/* Bottom Player Dock & Hand */}
       {you && (
@@ -939,9 +1411,22 @@ export const GameTable: React.FC<GameTableProps> = ({
           <div className="dock-info-bar">
             <div className="dock-you-stats">
               <strong style={{ color: isMyTurn ? 'var(--gold-bright)' : '#fff' }}>
-                {you.name}
+                {you.name} (You)
                 {you.seatIndex === view.dealerIndex ? ' ★' : ''}
               </strong>
+              {trickOrderByPlayerId.has(you.id) &&
+                view.phase === 'playing' && (
+                  <span
+                    className={`seat-order-tag ${isMyTurn ? 'is-now' : ''}`}
+                    style={{ fontSize: '0.75rem', padding: '1px 7px' }}
+                  >
+                    {trickOrderByPlayerId.get(you.id) === 1
+                      ? '1st Lead'
+                      : trickOrderByPlayerId.get(you.id) === view.players.length
+                      ? `${trickOrderByPlayerId.get(you.id)}th Last`
+                      : `Plays #${trickOrderByPlayerId.get(you.id)}`}
+                  </span>
+                )}
               <span
                 className={`bid-chip ${
                   you.prediction === null
@@ -954,19 +1439,30 @@ export const GameTable: React.FC<GameTableProps> = ({
                 }`}
               >
                 {you.prediction === null
-                  ? 'Bid: —'
-                  : `Won ${you.tricksWon} / Bid ${you.prediction}`}
+                  ? view.phase === 'predicting' && isMyTurn
+                    ? 'Your Bid…'
+                    : 'Bid: —'
+                  : view.phase === 'predicting'
+                  ? `Bid: ${you.prediction}`
+                  : `Bid ${you.prediction} • Won ${you.tricksWon}`}
               </span>
               <span style={{ color: 'var(--text-secondary)' }}>{you.score} XP</span>
               {reactions[you.id] && <span>{reactions[you.id].emoji}</span>}
             </div>
 
-            <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--gold-bright)' }}>
-              {isMyTurn && view.phase === 'playing'
-                ? '✦ Your Turn — Play a Card'
-                : view.phase === 'resolving_puppeteer' && !view.yourSelectedPassCardId
-                ? '✦ Select 1 Card to Pass'
-                : ''}
+            <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 10 }}>
+              {leftNeighbor && rightNeighbor && (
+                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                  ↖ Next: <strong style={{ color: 'var(--text-secondary)' }}>{leftNeighbor.name}</strong>
+                </span>
+              )}
+              <span>
+                {isMyTurn && view.phase === 'playing'
+                  ? '✦ Your Turn — Play a Card'
+                  : view.phase === 'resolving_puppeteer' && !view.yourSelectedPassCardId
+                  ? '✦ Select 1 Card to Pass'
+                  : ''}
+              </span>
             </div>
           </div>
 

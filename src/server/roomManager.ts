@@ -410,6 +410,10 @@ export class RoomManager {
 
     // 2. Check if a bot needs to act in the current phase
     if (this.doesBotNeedToAct(state) && !room.botTimer) {
+      const delayMs =
+        state.phase === 'predicting'
+          ? Math.max(1150, state.settings.botDelayMs)
+          : state.settings.botDelayMs;
       room.botTimer = setTimeout(() => {
         room.botTimer = null;
         try {
@@ -423,7 +427,7 @@ export class RoomManager {
         } catch (err) {
           console.error('Bot step error:', err);
         }
-      }, state.settings.botDelayMs);
+      }, delayMs);
     }
   }
 
