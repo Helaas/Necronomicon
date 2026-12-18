@@ -1,0 +1,6 @@
+# Automatic HTTPS + WebSocket reverse proxy with Caddy
+# Replace necronomicon.example.com with your domain or subdomain
+necronomicon.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:3000
+}

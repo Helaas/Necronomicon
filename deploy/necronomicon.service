@@ -1,0 +1,17 @@
+[Unit]
+Description=Necronomicon Multiplayer Card Game Server
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/necronomicon
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=DATA_DIR=/opt/necronomicon/data
+ExecStart=/usr/bin/node dist/server/server/index.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
