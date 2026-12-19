@@ -620,6 +620,7 @@ select:focus-visible,
 }
 
 .table-seats-ring {
+  order: 1;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
   gap: 5px;
@@ -662,6 +663,7 @@ select:focus-visible,
 
 /* Physical Oval Felt Surface */
 .oval-felt-surface {
+  order: 3;
   flex: 1;
   min-height: 0;
   margin: 2px 8px 6px;
@@ -1046,10 +1048,13 @@ select:focus-visible,
 }
 
 .trick-hud-group {
+  order: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  padding: 2px 8px 0;
+  flex-shrink: 0;
   z-index: 14;
 }
 
@@ -1255,11 +1260,27 @@ select:focus-visible,
 
 .played-slot-badge {
   font-size: 0.7rem;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: rgba(242, 207, 126, 0.18);
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(242, 207, 126, 0.2);
+  border: 1px solid rgba(242, 207, 126, 0.38);
   color: var(--gold-bright);
+  white-space: nowrap;
+}
+
+.played-slot-badge.badge-necro {
+  background: linear-gradient(135deg, #6b21a8 0%, #4c1d95 100%);
+  border-color: #e879f9;
+  color: #fdf4ff;
+  box-shadow: 0 0 12px rgba(217, 70, 239, 0.45);
+}
+
+.played-slot-badge.badge-lunatic {
+  background: linear-gradient(135deg, #1e3a5f 0%, #1e293b 100%);
+  border-color: #93c5fd;
+  color: #e0f2fe;
+  box-shadow: 0 0 10px rgba(147, 197, 253, 0.3);
 }
 
 /* Phase Action Prompt Box */
@@ -1642,6 +1663,16 @@ select:focus-visible,
   background: radial-gradient(circle at 50% 45%, #4d2278 0%, #1f0c36 100%);
   border-color: var(--arcane-border);
 }
+.game-card.theme-shoggoth-necro {
+  background: radial-gradient(circle at 50% 45%, #6b21a8 0%, #2e1065 100%);
+  border-color: #f0abfc;
+  box-shadow: 0 0 0 1px #e879f9, 0 6px 18px rgba(192, 38, 211, 0.48);
+}
+.game-card.theme-shoggoth-lunatic {
+  background: radial-gradient(circle at 50% 45%, #1e3a5f 0%, #0f172a 100%);
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 1px #60a5fa, 0 6px 18px rgba(96, 165, 250, 0.35);
+}
 .game-card.theme-lunatic {
   background: radial-gradient(circle at 50% 45%, #343852 0%, #171926 100%);
   border-color: var(--lunatic-border);
@@ -1720,6 +1751,179 @@ select:focus-visible,
   border-radius: 5px;
   background: rgba(10, 8, 18, 0.62);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.card-origin-seal {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid var(--gold-bright);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.85);
+}
+
+/* Prominent Choice Announcement Pill on the Table for Other Players */
+.trick-choice-announcements {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  z-index: 15;
+}
+
+.choice-callout-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  animation: popIn 0.22s ease-out;
+}
+
+.choice-callout-pill.callout-necro {
+  background: linear-gradient(135deg, #6b21a8 0%, #4c1d95 100%);
+  border: 1.5px solid #f0abfc;
+  color: #ffffff;
+}
+
+.choice-callout-pill.callout-lunatic {
+  background: linear-gradient(135deg, #1e3a5f 0%, #0f172a 100%);
+  border: 1.5px solid #93c5fd;
+  color: #e0f2fe;
+}
+
+/* Prominent Form / Chosen-Suit Ribbon Across Played Special Cards */
+.card-mode-ribbon {
+  position: relative;
+  z-index: 4;
+  align-self: stretch;
+  margin: 2px -2px 0;
+  padding: 3px 4px;
+  border-radius: 5px;
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-align: center;
+  line-height: 1.1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+}
+
+@media (min-width: 640px) {
+  .card-mode-ribbon {
+    font-size: 0.66rem;
+    padding: 4px 6px;
+  }
+}
+
+.card-mode-ribbon.variant-necro {
+  background: linear-gradient(90deg, rgba(126, 34, 206, 0.95) 0%, rgba(162, 28, 175, 0.95) 100%);
+  border: 1px solid #f5d0fe;
+  color: #ffffff;
+}
+
+.card-mode-ribbon.variant-lunatic {
+  background: linear-gradient(90deg, rgba(30, 58, 95, 0.95) 0%, rgba(51, 65, 85, 0.95) 100%);
+  border: 1px solid #bfdbfe;
+  color: #f0f9ff;
+}
+
+.card-mode-ribbon.variant-red {
+  background: rgba(122, 22, 45, 0.94);
+  border: 1px solid var(--suit-red-border);
+  color: #fff;
+}
+.card-mode-ribbon.variant-blue {
+  background: rgba(20, 62, 117, 0.94);
+  border: 1px solid var(--suit-blue-border);
+  color: #fff;
+}
+.card-mode-ribbon.variant-green {
+  background: rgba(17, 84, 60, 0.94);
+  border: 1px solid var(--suit-green-border);
+  color: #fff;
+}
+.card-mode-ribbon.variant-yellow {
+  background: rgba(110, 78, 15, 0.94);
+  border: 1px solid var(--suit-yellow-border);
+  color: #fff;
+}
+
+/* Shoggoth Choice Cards in Hand Popover */
+.shoggoth-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.shoggoth-choice-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 62px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.shoggoth-choice-card:hover {
+  transform: translateY(-1px);
+}
+
+.shoggoth-choice-card.choice-necro {
+  background: linear-gradient(135deg, rgba(107, 33, 168, 0.88) 0%, rgba(59, 7, 100, 0.95) 100%);
+  border: 1.5px solid #e879f9;
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(168, 85, 247, 0.28);
+}
+
+.shoggoth-choice-card.choice-necro:hover {
+  border-color: #fae8ff;
+  box-shadow: 0 6px 20px rgba(217, 70, 239, 0.45);
+}
+
+.shoggoth-choice-card.choice-lunatic {
+  background: linear-gradient(135deg, rgba(30, 58, 95, 0.9) 0%, rgba(15, 23, 42, 0.96) 100%);
+  border: 1.5px solid #93c5fd;
+  color: #f0f9ff;
+  box-shadow: 0 4px 16px rgba(96, 165, 250, 0.22);
+}
+
+.shoggoth-choice-card.choice-lunatic:hover {
+  border-color: #dbeafe;
+  box-shadow: 0 6px 20px rgba(147, 197, 253, 0.38);
+}
+
+.shoggoth-choice-thumb {
+  width: 36px;
+  height: 48px;
+  border-radius: 5px;
+  object-fit: cover;
+  object-position: center 25%;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+.shoggoth-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shoggoth-choice-title {
+  font-weight: 800;
+  font-size: 0.88rem;
+  line-height: 1.15;
+}
+
+.shoggoth-choice-sub {
+  font-size: 0.72rem;
+  opacity: 0.9;
+  line-height: 1.2;
 }
 
 .card-center-crest {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { formatCardName, SPECIAL_CARD_META, SUIT_META } from '../../shared/cards.js';
-import { Card, SpecialCardId, Suit } from '../../shared/types.js';
+import { Card, EffectiveCardProps, SpecialCardId, Suit } from '../../shared/types.js';
 import { getCardArtworkUrl, getCardFrameAccent } from '../cardArt.js';
 import { CardFrameSvg, SuitCrestSvg } from './CardArtSvg.js';
 
@@ -8,6 +8,8 @@ interface CardViewProps {
   card: Card;
   trumpSuit?: Suit | null;
   doppelgangerTarget?: Card | null;
+  /** Passed when rendered on the trick table so chosen modes/suits visibly transform the card */
+  playedEffective?: EffectiveCardProps;
   size?: 'hand' | 'table' | 'small';
   selected?: boolean;
   unplayable?: boolean;
@@ -17,14 +19,108 @@ interface CardViewProps {
   subtitleOverride?: string;
 }
 
-function getCardVisuals(
-  card: Card,
-  doppelgangerTarget?: Card | null
-): {
+interface CardVisualConfig {
   themeClass: string;
   cornerText: string;
   label: string;
-} {
+  artworkOverride?: string | null;
+  suitCrestOverride?: { suit: Suit; rank: number } | null;
+  originThumbUrl?: string | null;
+  modeRibbon?: { text: string; variant: 'necro' | 'lunatic' | Suit };
+  effectiveSuitForFrame?: Suit;
+}
+
+function getCardVisuals(
+  card: Card,
+  doppelgangerTarget?: Card | null,
+  playedEffective?: EffectiveCardProps
+): CardVisualConfig {
+  const isDoppel = card.kind === 'doppelganger';
+  const originThumb =
+    card.kind === 'shoggoth'
+      ? '/cards/shoggoth.webp'
+      : isDoppel
+      ? '/cards/doppelganger.webp'
+      : null;
+
+  // 1. Shoggoth (or Doppelgänger copying Shoggoth) played onto the table:
+  //    Visibly shapeshift artwork + border + ribbon into Necromancer vs Lunatic!
+  if (playedEffective?.shoggothMode) {
+    const isNecro = playedEffective.shoggothMode === 'necromancer';
+    return {
+      themeClass: isNecro ? 'theme-shoggoth-necro' : 'theme-shoggoth-lunatic',
+      cornerText: isNecro ? '🔮N' : '🌙L',
+      label: isNecro ? 'Shoggoth: Necro' : 'Shoggoth: Lunatic',
+      artworkOverride: isNecro ? '/cards/necromancer.webp' : '/cards/lunatic.webp',
+      originThumbUrl: originThumb,
+      modeRibbon: {
+        text: isNecro ? '🔮 NECROMANCER' : '🌙 LUNATIC',
+        variant: isNecro ? 'necro' : 'lunatic',
+      },
+    };
+  }
+
+  // 2. Puppeteer / Unreliable Narrator (or Doppelgänger copying them) played with a chosen suit:
+  if (
+    playedEffective &&
+    (playedEffective.kind === 'puppeteer' ||
+      playedEffective.kind === 'unreliable_narrator') &&
+    playedEffective.suit
+  ) {
+    const sMeta = SUIT_META[playedEffective.suit];
+    const valStr = playedEffective.kind === 'puppeteer' ? '7½' : '9¾';
+    const baseLabel =
+      playedEffective.kind === 'puppeteer' ? 'Puppeteer' : 'Narrator';
+    const artKey =
+      playedEffective.kind === 'puppeteer' ? 'puppeteer' : 'unreliable_narrator';
+    return {
+      themeClass: `suit-${playedEffective.suit}`,
+      cornerText: `${valStr}${sMeta.symbol}`,
+      label: `${baseLabel} (${sMeta.shortLabel})`,
+      artworkOverride: `/cards/${artKey}.webp`,
+      originThumbUrl: isDoppel ? '/cards/doppelganger.webp' : null,
+      modeRibbon: {
+        text: `${sMeta.symbol} ${sMeta.name.toUpperCase()} ${valStr}`,
+        variant: playedEffective.suit,
+      },
+      effectiveSuitForFrame: playedEffective.suit,
+    };
+  }
+
+  // 3. Doppelgänger played onto the table copying a Number card or other Special/Character card:
+  if (isDoppel && playedEffective && doppelgangerTarget) {
+    if (
+      playedEffective.kind === 'number' &&
+      playedEffective.suit &&
+      playedEffective.value !== undefined
+    ) {
+      const sMeta = SUIT_META[playedEffective.suit];
+      return {
+        themeClass: `suit-${playedEffective.suit}`,
+        cornerText: `${playedEffective.value}${sMeta.symbol}`,
+        label: `=${sMeta.name} ${playedEffective.value}`,
+        artworkOverride: null,
+        suitCrestOverride: {
+          suit: playedEffective.suit,
+          rank: playedEffective.value,
+        },
+        originThumbUrl: '/cards/doppelganger.webp',
+        effectiveSuitForFrame: playedEffective.suit,
+      };
+    }
+
+    const copiedArt = getCardArtworkUrl(doppelgangerTarget.kind);
+    if (copiedArt) {
+      const copiedBase = getCardVisuals(doppelgangerTarget);
+      return {
+        ...copiedBase,
+        label: `=${formatCardName(doppelgangerTarget)}`,
+        artworkOverride: copiedArt,
+        originThumbUrl: '/cards/doppelganger.webp',
+      };
+    }
+  }
+
   if (card.kind === 'number' && card.suit && card.rank !== undefined) {
     const suitMeta = SUIT_META[card.suit];
     return {
@@ -118,6 +214,7 @@ export const CardView: React.FC<CardViewProps> = ({
   card,
   trumpSuit,
   doppelgangerTarget,
+  playedEffective,
   size = 'hand',
   selected = false,
   unplayable = false,
@@ -126,11 +223,32 @@ export const CardView: React.FC<CardViewProps> = ({
   onDoubleClick,
   subtitleOverride,
 }) => {
-  const visuals = getCardVisuals(card, doppelgangerTarget);
-  const isTrump = Boolean(trumpSuit && card.kind === 'number' && card.suit === trumpSuit);
+  const visuals = getCardVisuals(card, doppelgangerTarget, playedEffective);
+  const effectiveSuit = visuals.effectiveSuitForFrame ?? card.suit;
+  const isTrump = Boolean(
+    trumpSuit &&
+      ((card.kind === 'number' && card.suit === trumpSuit) ||
+        (playedEffective?.suit && playedEffective.suit === trumpSuit))
+  );
   const fullName = formatCardName(card);
-  const artworkUrl = getCardArtworkUrl(card.kind);
-  const frameAccent = getCardFrameAccent(card.kind, card.suit);
+  const artworkUrl =
+    visuals.artworkOverride !== undefined
+      ? visuals.artworkOverride
+      : getCardArtworkUrl(card.kind);
+  const suitCrest =
+    visuals.suitCrestOverride ??
+    (!artworkUrl && card.kind === 'number' && card.suit && card.rank !== undefined
+      ? { suit: card.suit, rank: card.rank }
+      : null);
+
+  const frameAccent =
+    playedEffective?.shoggothMode === 'necromancer'
+      ? '#f0abfc'
+      : playedEffective?.shoggothMode === 'lunatic'
+      ? '#93c5fd'
+      : visuals.effectiveSuitForFrame
+      ? getCardFrameAccent('number', visuals.effectiveSuitForFrame)
+      : getCardFrameAccent(card.kind, effectiveSuit);
 
   const classes = [
     'game-card',
@@ -146,6 +264,13 @@ export const CardView: React.FC<CardViewProps> = ({
 
   const ariaDesc = [
     fullName,
+    playedEffective?.shoggothMode
+      ? `(Played as ${
+          playedEffective.shoggothMode === 'necromancer'
+            ? 'Necromancer'
+            : 'Lunatic'
+        })`
+      : '',
     isTrump ? '(Trump suit)' : '',
     card.kind === 'doppelganger' && doppelgangerTarget
       ? `(Copies ${formatCardName(doppelgangerTarget)})`
@@ -174,16 +299,35 @@ export const CardView: React.FC<CardViewProps> = ({
 
       <div className="card-corner">
         <span className="card-corner-pill">{visuals.cornerText}</span>
-        {isTrump && (
-          <span className="card-trump-star" title="Trump Suit">
-            ★
-          </span>
-        )}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+          {visuals.originThumbUrl && (
+            <img
+              src={visuals.originThumbUrl}
+              alt=""
+              className="card-origin-seal"
+              title={`Shapeshifted from ${fullName}`}
+            />
+          )}
+          {isTrump && (
+            <span className="card-trump-star" title="Trump Suit">
+              ★
+            </span>
+          )}
+        </span>
       </div>
 
-      {!artworkUrl && card.kind === 'number' && card.suit && card.rank !== undefined && (
+      {visuals.modeRibbon && (
+        <div
+          className={`card-mode-ribbon variant-${visuals.modeRibbon.variant}`}
+          aria-hidden="true"
+        >
+          {visuals.modeRibbon.text}
+        </div>
+      )}
+
+      {suitCrest && (
         <div className="card-center-crest" aria-hidden="true">
-          <SuitCrestSvg suit={card.suit} rank={card.rank} />
+          <SuitCrestSvg suit={suitCrest.suit} rank={suitCrest.rank} />
         </div>
       )}
 

@@ -144,8 +144,8 @@ function formatPlayedBadge(entry: PlayedTrickCard): string | null {
   if (entry.swappedInByGraveRobber) return 'Swapped in';
   if (entry.effective.shoggothMode) {
     return entry.effective.shoggothMode === 'necromancer'
-      ? 'as Necromancer'
-      : 'as Lunatic';
+      ? '🔮 As Necromancer'
+      : '🌙 As Lunatic';
   }
   if (
     (entry.effective.kind === 'puppeteer' ||
@@ -153,7 +153,9 @@ function formatPlayedBadge(entry: PlayedTrickCard): string | null {
     entry.effective.suit
   ) {
     const val = entry.effective.kind === 'puppeteer' ? '7½' : '9¾';
-    return `${SUIT_META[entry.effective.suit].name} ${val}`;
+    return `${SUIT_META[entry.effective.suit].symbol} ${
+      SUIT_META[entry.effective.suit].name
+    } ${val}`;
   }
   if (entry.effective.copiedFromDoppelganger) {
     return 'Copied';
@@ -811,9 +813,14 @@ export const GameTable: React.FC<GameTableProps> = ({
                     </strong>
                   )
                 ) : displayTrick.suitLockedFree ? (
-                  'Trick #' +
-                  displayTrick.trickNumber +
-                  ' • Free Play — Any card allowed'
+                  (() => {
+                    const shogNecro = displayTrick.cards.find(
+                      (c) => c.effective.shoggothMode === 'necromancer'
+                    );
+                    return shogNecro
+                      ? `Trick #${displayTrick.trickNumber} • Shoggoth → 🔮 Necromancer (Free Play)`
+                      : `Trick #${displayTrick.trickNumber} • Free Play — Any card allowed`;
+                  })()
                 ) : displayTrick.leadSuit ? (
                   <span>
                     Trick #{displayTrick.trickNumber} • Lead Suit:{' '}
@@ -827,7 +834,14 @@ export const GameTable: React.FC<GameTableProps> = ({
                     activePlayer?.name ?? 'Leader'
                   } leads`
                 ) : (
-                  `Trick #${displayTrick.trickNumber} — Open lead (next suited card sets lead)`
+                  (() => {
+                    const shogLun = displayTrick.cards.find(
+                      (c) => c.effective.shoggothMode === 'lunatic'
+                    );
+                    return shogLun
+                      ? `Trick #${displayTrick.trickNumber} • Shoggoth → 🌙 Lunatic (Open lead)`
+                      : `Trick #${displayTrick.trickNumber} — Open lead (next suited card sets lead)`;
+                  })()
                 )}
               </div>
 
@@ -838,6 +852,12 @@ export const GameTable: React.FC<GameTableProps> = ({
                       slot.player.id === view.youId
                         ? 'You'
                         : slot.player.name.split(' ')[0];
+                    const shogIcon =
+                      slot.played?.effective.shoggothMode === 'necromancer'
+                        ? ' 🔮'
+                        : slot.played?.effective.shoggothMode === 'lunatic'
+                        ? ' 🌙'
+                        : '';
                     return (
                       <React.Fragment key={slot.player.id}>
                         {idx > 0 && (
@@ -855,10 +875,68 @@ export const GameTable: React.FC<GameTableProps> = ({
                           }`}
                         >
                           {slot.order}. {shortName}
+                          {shogIcon}
                           {slot.played ? ' ✓' : slot.isCurrent ? ' ●' : ''}
                         </span>
                       </React.Fragment>
                     );
+                  })}
+                </div>
+              )}
+
+              {/* Explicit Table Announcement Callout Whenever Anyone Plays Shoggoth (or Chosen-Suit Special) */}
+              {displayTrick.cards.some(
+                (c) =>
+                  c.effective.shoggothMode ||
+                  c.effective.kind === 'puppeteer' ||
+                  c.effective.kind === 'unreliable_narrator'
+              ) && (
+                <div
+                  className="trick-choice-announcements"
+                  role="status"
+                  aria-live="polite"
+                >
+                  {displayTrick.cards.map((entry, cIdx) => {
+                    const pName =
+                      entry.playerId === view.youId
+                        ? 'You'
+                        : view.players.find((p) => p.id === entry.playerId)
+                            ?.name ?? 'Player';
+                    if (entry.effective.shoggothMode) {
+                      const isNecro =
+                        entry.effective.shoggothMode === 'necromancer';
+                      return (
+                        <span
+                          key={`ann-${cIdx}`}
+                          className={`choice-callout-pill ${
+                            isNecro ? 'callout-necro' : 'callout-lunatic'
+                          }`}
+                        >
+                          👁️ {pName}: Shoggoth →{' '}
+                          {isNecro ? '🔮 NECROMANCER' : '🌙 LUNATIC'}
+                        </span>
+                      );
+                    }
+                    if (
+                      (entry.effective.kind === 'puppeteer' ||
+                        entry.effective.kind === 'unreliable_narrator') &&
+                      entry.effective.suit
+                    ) {
+                      const sMeta = SUIT_META[entry.effective.suit];
+                      const valStr =
+                        entry.effective.kind === 'puppeteer' ? '7½' : '9¾';
+                      return (
+                        <span
+                          key={`ann-${cIdx}`}
+                          className={`choice-callout-pill stat-pill trump-${entry.effective.suit}`}
+                        >
+                          {entry.effective.kind === 'puppeteer' ? '🎭' : '📜'}{' '}
+                          {pName}: {formatCardName(entry.card)} →{' '}
+                          {sMeta.symbol} {sMeta.name.toUpperCase()} {valStr}
+                        </span>
+                      );
+                    }
+                    return null;
                   })}
                 </div>
               )}
@@ -1129,6 +1207,12 @@ export const GameTable: React.FC<GameTableProps> = ({
                           : isDynamiteWouldBeWinner
                           ? `⚡ Leads Next (0 pts)`
                           : rawBadge;
+                        const badgeClass =
+                          slot.played.effective.shoggothMode === 'necromancer'
+                            ? 'badge-necro'
+                            : slot.played.effective.shoggothMode === 'lunatic'
+                            ? 'badge-lunatic'
+                            : '';
                         const sweep = sweepVectors?.[slot.player.id] ?? null;
 
                         return (
@@ -1148,12 +1232,15 @@ export const GameTable: React.FC<GameTableProps> = ({
                                 card={slot.played.card}
                                 trumpSuit={view.trumpSuit}
                                 doppelgangerTarget={view.doppelgangerTarget}
+                                playedEffective={slot.played.effective}
                                 size={slotCardSize}
                                 winner={isWinning}
                               />
                             </AnimatedPlayedCard>
                             {badge && (
-                              <span className="played-slot-badge">{badge}</span>
+                              <span className={`played-slot-badge ${badgeClass}`}>
+                                {badge}
+                              </span>
                             )}
                           </div>
                         );
@@ -1970,37 +2057,72 @@ export const GameTable: React.FC<GameTableProps> = ({
 
                 {/* Multi-choice actions for Shoggoth or Puppeteer / Unreliable Narrator */}
                 {reqChoice === 'shoggoth' && (
-                  <div className="selected-card-actions">
-                    <button
-                      type="button"
-                      className="btn btn-arcane"
-                      style={{ flex: 1 }}
-                      onClick={() => {
-                        sendMessage({
-                          type: 'play_card',
-                          cardId: selectedCard.id,
-                          choice: { shoggothAs: 'necromancer' },
-                        });
-                        setSelectedHandCardId(null);
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div
+                      style={{
+                        fontSize: '0.78rem',
+                        fontWeight: 800,
+                        color: 'var(--gold-bright)',
+                        letterSpacing: '0.02em',
                       }}
                     >
-                      🔮 Play as Necromancer
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      style={{ flex: 1 }}
-                      onClick={() => {
-                        sendMessage({
-                          type: 'play_card',
-                          cardId: selectedCard.id,
-                          choice: { shoggothAs: 'lunatic' },
-                        });
-                        setSelectedHandCardId(null);
-                      }}
-                    >
-                      🌙 Play as Lunatic
-                    </button>
+                      👁️ Choose which form Shoggoth takes for this trick:
+                    </div>
+                    <div className="shoggoth-choice-grid">
+                      <button
+                        type="button"
+                        className="shoggoth-choice-card choice-necro"
+                        onClick={() => {
+                          sendMessage({
+                            type: 'play_card',
+                            cardId: selectedCard.id,
+                            choice: { shoggothAs: 'necromancer' },
+                          });
+                          setSelectedHandCardId(null);
+                        }}
+                      >
+                        <img
+                          src="/cards/necromancer.webp"
+                          alt=""
+                          className="shoggoth-choice-thumb"
+                        />
+                        <div className="shoggoth-choice-text">
+                          <span className="shoggoth-choice-title">
+                            🔮 Necromancer
+                          </span>
+                          <span className="shoggoth-choice-sub">
+                            Wins trick • Beats trumps &amp; numbers
+                          </span>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="shoggoth-choice-card choice-lunatic"
+                        onClick={() => {
+                          sendMessage({
+                            type: 'play_card',
+                            cardId: selectedCard.id,
+                            choice: { shoggothAs: 'lunatic' },
+                          });
+                          setSelectedHandCardId(null);
+                        }}
+                      >
+                        <img
+                          src="/cards/lunatic.webp"
+                          alt=""
+                          className="shoggoth-choice-thumb"
+                        />
+                        <div className="shoggoth-choice-text">
+                          <span className="shoggoth-choice-title">
+                            🌙 Lunatic
+                          </span>
+                          <span className="shoggoth-choice-sub">
+                            Ducks trick • Loses to all numbers
+                          </span>
+                        </div>
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -2064,7 +2186,15 @@ export const GameTable: React.FC<GameTableProps> = ({
                     }
                     onDoubleClick={() => {
                       if (view.phase === 'playing' && isMyTurn && legality.allowed) {
-                        handlePlaySimpleCard(card);
+                        const choiceNeeded = getRequiredChoiceType(
+                          card,
+                          view.doppelgangerTarget
+                        );
+                        if (choiceNeeded !== null) {
+                          setSelectedHandCardId(card.id);
+                        } else {
+                          handlePlaySimpleCard(card);
+                        }
                       }
                     }}
                   />
