@@ -504,4 +504,43 @@ describe('All 9 Expanded Special Cards', () => {
     expect(state.winnerIds.length).toBeGreaterThanOrEqual(1);
     expect(state.players.every((p) => p.history.length === 5)).toBe(true);
   });
+
+  it('AI bots do not waste a 2nd Necromancer on an already-claimed Necromancer trick when needing wins, and safely slough dangerous high cards when ducking', () => {
+    const state = createInitialGameState('SMRT', 'p1', 'Human');
+    addPlayerToLobby(state, 'b2', 'Bot Needs Win', true);
+    addPlayerToLobby(state, 'b3', 'Bot Ducking', true);
+    startGame(state, 'p1', { initialDealerIndex: 2 }); // p1 leads Trick 1
+
+    beginRound(state, 2, 2, {
+      deckOverride: [
+        c('necromancer', undefined, undefined, '-1'), // p1 card 1 (leads Necromancer!)
+        c('necromancer', undefined, undefined, '-2'), // b2 card 1 (holds Necromancer + Blue 3, needs 1 win!)
+        c('necromancer', undefined, undefined, '-3'), // b3 card 1 (holds Necromancer + Lunatic, bid 0!)
+        c('number', 'green', 5), // p1 card 2
+        c('number', 'blue', 3), // b2 card 2
+        c('lunatic', undefined, undefined, '-1'), // b3 card 2
+        c('number', 'red', 10), // trump = red
+      ],
+    });
+
+    submitPrediction(state, 'p1', 1);
+    submitPrediction(state, 'b2', 1); // b2 WANTS 1 trick!
+    submitPrediction(state, 'b3', 1); // override b3 prediction to 0 right below to test ducking
+    state.players[2].prediction = 0;
+
+    // p1 leads Necromancer-1 -> guaranteed to win Trick 1!
+    playCard(state, 'p1', 'necromancer-1');
+
+    // b2 wants 1 trick, sees Trick 1 is unwinnable, so b2 MUST save necromancer-2 and slough blue-3!
+    expect(stepBotAction(state)).toBe(true);
+    expect(state.currentTrick?.cards[1].card.id).toBe('blue-3');
+    expect(state.players[1].hand.map((card) => card.id)).toEqual([
+      'necromancer-2',
+    ]);
+
+    // b3 wants 0 tricks, sees necromancer-3 safely loses underneath necromancer-1, so b3 dumps necromancer-3 and keeps lunatic-1!
+    expect(stepBotAction(state)).toBe(true);
+    expect(state.lastCompletedTrick?.cards[2].card.id).toBe('necromancer-3');
+    expect(state.players[2].hand.map((card) => card.id)).toEqual(['lunatic-1']);
+  });
 });
