@@ -49,13 +49,23 @@ function getSeatEllipseCoords(
   return { x: `${x.toFixed(1)}%`, y: `${y.toFixed(1)}%` };
 }
 
-function getRelativeSeatLabel(offsetFromYou: number, totalPlayers: number): string {
-  if (offsetFromYou === 0) return 'Your Seat (South)';
-  if (offsetFromYou === 1) return '↖ Your Left';
-  if (offsetFromYou === totalPlayers - 1) return 'Your Right ↘';
+function getRelativeSeatLabel(
+  offsetFromYou: number,
+  totalPlayers: number,
+  short = false
+): string {
+  if (offsetFromYou === 0) return short ? 'You' : 'Your Seat (South)';
+  if (offsetFromYou === 1) return short ? '↖ Left' : '↖ Your Left';
+  if (offsetFromYou === totalPlayers - 1) return short ? 'Right ↘' : 'Your Right ↘';
   const ratio = offsetFromYou / totalPlayers;
   if (Math.abs(ratio - 0.5) < 0.08) return '⬆ Across';
-  return ratio < 0.5 ? '↖ Upper Left' : 'Upper Right ↗';
+  return ratio < 0.5
+    ? short
+      ? '↖ Up-Left'
+      : '↖ Upper Left'
+    : short
+    ? 'Up-Right ↗'
+    : 'Upper Right ↗';
 }
 
 interface SweepVector {
@@ -495,25 +505,26 @@ export const GameTable: React.FC<GameTableProps> = ({
             className={`stat-pill ${
               view.trumpSuit ? `trump-${view.trumpSuit}` : ''
             }`}
-            style={{ minHeight: 48, cursor: 'pointer', padding: '6px 12px' }}
+            style={{ minHeight: 42, cursor: 'pointer' }}
             onClick={() => setShowTrumpInspector((v) => !v)}
             aria-label="Inspect trump card and Doppelgänger target"
           >
             {view.trumpSuit ? (
               <>
-                {SUIT_META[view.trumpSuit].symbol} {SUIT_META[view.trumpSuit].name}{' '}
-                Trump
+                {SUIT_META[view.trumpSuit].symbol} {SUIT_META[view.trumpSuit].name}
+                <span className="desktop-only-inline"> Trump</span>
               </>
             ) : view.phase === 'choosing_trump' ||
               view.phase === 'deep_one_trigger' ? (
-              'Choosing Trump...'
+              'Trump…'
             ) : (
               '∅ No Trump'
             )}
           </button>
 
           <span className="stat-pill" title="Sum of predicted tricks vs total tricks">
-            Bids: {totalPredicted}/{view.round}
+            <span className="desktop-only-inline">Bids: </span>
+            {totalPredicted}/{view.round}
             {everyonePredicted && totalPredicted !== view.round
               ? totalPredicted > view.round
                 ? ` (+${totalPredicted - view.round})`
@@ -558,7 +569,7 @@ export const GameTable: React.FC<GameTableProps> = ({
           </button>
           <button
             type="button"
-            className="icon-action-btn"
+            className="icon-action-btn desktop-only-btn"
             onClick={onOpenRules}
             aria-label="Open Rules"
             title="Rules & Cards"
@@ -665,6 +676,16 @@ export const GameTable: React.FC<GameTableProps> = ({
             Room Code: <strong style={{ color: 'var(--gold-bright)' }}>{view.roomCode}</strong>
           </span>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setShowMenu(false);
+                onOpenRules();
+              }}
+            >
+              📖 Rules &amp; Cards
+            </button>
             <button type="button" className="btn" onClick={handleCopyInvite}>
               {copiedLink ? '✓ Copied!' : '🔗 Copy Room Link'}
             </button>
@@ -847,7 +868,9 @@ export const GameTable: React.FC<GameTableProps> = ({
         {/* Seated Opponents Placed Clockwise Around the Table Perimeter */}
         {opponents.length > 0 && (
           <section
-            className="table-seats-ring"
+            className={`table-seats-ring ${
+              opponents.length >= 4 ? 'many-opponents' : ''
+            }`}
             aria-label="Opponents seated clockwise around the table"
           >
             {opponents.map((opp, idx) => {
@@ -860,7 +883,8 @@ export const GameTable: React.FC<GameTableProps> = ({
                 39.5,
                 52
               );
-              const posLabel = getRelativeSeatLabel(offsetFromYou, totalPlayers);
+              const posLabel = getRelativeSeatLabel(offsetFromYou, totalPlayers, false);
+              const shortPosLabel = getRelativeSeatLabel(offsetFromYou, totalPlayers, true);
               const isOppTurn = view.activePlayerId === opp.id;
               const isDealer = opp.seatIndex === view.dealerIndex;
 
@@ -908,25 +932,44 @@ export const GameTable: React.FC<GameTableProps> = ({
                     </div>
                   )}
                   <div className="seat-position-row">
-                    <span className="seat-pos-tag">{posLabel}</span>
+                    <span className="seat-pos-tag">
+                      <span className="desktop-only-inline">{posLabel}</span>
+                      <span className="mobile-only-inline">{shortPosLabel}</span>
+                    </span>
                     {showPlayOrder ? (
                       <span
                         className={`seat-order-tag ${isOppTurn ? 'is-now' : ''}`}
                         title={`Plays #${trickOrder} in this trick`}
                       >
-                        {trickOrder === 1
-                          ? '1st Lead'
-                          : trickOrder === totalPlayers
-                          ? `${trickOrder}th Last`
-                          : `Plays #${trickOrder}`}
+                        <span className="desktop-only-inline">
+                          {trickOrder === 1
+                            ? '1st Lead'
+                            : trickOrder === totalPlayers
+                            ? `${trickOrder}th Last`
+                            : `Plays #${trickOrder}`}
+                        </span>
+                        <span className="mobile-only-inline">
+                          {trickOrder === 1
+                            ? '1st'
+                            : trickOrder === totalPlayers
+                            ? 'Last'
+                            : `#${trickOrder}`}
+                        </span>
                       </span>
                     ) : view.phase === 'predicting' && bidOrderIdx !== -1 ? (
                       <span
                         className={`seat-order-tag ${isOppTurn ? 'is-now' : ''}`}
                       >
-                        {bidOrderIdx === totalPlayers - 1
-                          ? 'Bids Last'
-                          : `Bids #${bidOrderIdx + 1}`}
+                        <span className="desktop-only-inline">
+                          {bidOrderIdx === totalPlayers - 1
+                            ? 'Bids Last'
+                            : `Bids #${bidOrderIdx + 1}`}
+                        </span>
+                        <span className="mobile-only-inline">
+                          {bidOrderIdx === totalPlayers - 1
+                            ? 'Last'
+                            : `#${bidOrderIdx + 1}`}
+                        </span>
                       </span>
                     ) : null}
                   </div>
@@ -953,36 +996,51 @@ export const GameTable: React.FC<GameTableProps> = ({
                         title="Starting Marker (Dealer — Bids Last)"
                         style={{
                           color: 'var(--gold-bright)',
-                          fontSize: '0.8rem',
+                          fontSize: '0.78rem',
                           fontWeight: 700,
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
                         }}
                       >
-                        ★ Dealer
+                        ★<span className="desktop-only-inline"> Dealer</span>
                       </span>
                     )}
                   </div>
                   <div className="seat-bottom-line">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'nowrap' }}>
                       <span className={`bid-chip ${bidStateClass}`}>
-                        {opp.prediction === null
-                          ? view.phase === 'predicting' && isOppTurn
-                            ? 'Bidding…'
-                            : 'Bid: —'
-                          : view.phase === 'predicting'
-                          ? `Bid: ${opp.prediction}`
-                          : `Bid ${opp.prediction} • Won ${opp.tricksWon}`}
+                        {opp.prediction === null ? (
+                          view.phase === 'predicting' && isOppTurn ? (
+                            'Bid…'
+                          ) : (
+                            '—'
+                          )
+                        ) : view.phase === 'predicting' ? (
+                          `Bid ${opp.prediction}`
+                        ) : (
+                          <>
+                            <span className="desktop-only-inline">
+                              Bid {opp.prediction} • Won {opp.tricksWon}
+                            </span>
+                            <span className="mobile-only-inline">
+                              {opp.tricksWon}/{opp.prediction}
+                            </span>
+                          </>
+                        )}
                       </span>
                       {(opp.dynamitedWins ?? 0) > 0 && (
                         <span
                           className="dynamite-tally-chip"
                           title={`Would have won ${opp.dynamitedWins} trick(s) blown up by Dynamite (0 pts, led next)`}
                         >
-                          🧨×{opp.dynamitedWins}
+                          🧨{opp.dynamitedWins}
                         </span>
                       )}
                     </div>
-                    <span>
-                      {opp.score} XP • 🂠{opp.handCount}
+                    <span style={{ whiteSpace: 'nowrap' }}>
+                      {opp.score}
+                      <span className="desktop-only-inline"> XP</span> • 🂠
+                      {opp.handCount}
                     </span>
                   </div>
                   {visibleCardBacks > 0 && (
@@ -1249,29 +1307,27 @@ export const GameTable: React.FC<GameTableProps> = ({
 
         {view.phase === 'predicting' && (
           <div className="phase-prompt-card" role="region" aria-label="Trick Prediction">
-            <h2 className="prompt-title">
-              {isMyTurn
-                ? `Your Turn to Bid — Round ${view.round}`
-                : `Sequential Bidding — Round ${view.round}`}
-            </h2>
-
-            {/* Prominent Trump Suit Reminder Banner Right Inside the Bidding Card */}
-            <div
-              className={`bidding-trump-banner ${
-                view.trumpSuit ? `trump-${view.trumpSuit}` : ''
-              }`}
-            >
-              <strong>
+            <div className="bidding-header-row">
+              <h2 className="prompt-title">
+                {isMyTurn
+                  ? `Your Bid — Round ${view.round}`
+                  : `Bidding — Round ${view.round}`}
+              </h2>
+              <span
+                className={`stat-pill ${
+                  view.trumpSuit ? `trump-${view.trumpSuit}` : ''
+                }`}
+                title={
+                  view.trumpCardOnDeck
+                    ? `Deck card: ${formatCardName(view.trumpCardOnDeck)}`
+                    : 'All cards dealt'
+                }
+              >
                 {view.trumpSuit
-                  ? `${SUIT_META[view.trumpSuit].symbol} Trump Suit: ${
+                  ? `${SUIT_META[view.trumpSuit].symbol} ${
                       SUIT_META[view.trumpSuit].name
-                    }`
-                  : '∅ No Trump Suit This Round'}
-              </strong>
-              <span style={{ fontSize: '0.78rem', opacity: 0.9 }}>
-                {view.trumpCardOnDeck
-                  ? `Deck: ${formatCardName(view.trumpCardOnDeck)}`
-                  : 'All cards dealt'}
+                    } Trump`
+                  : '∅ No Trump'}
               </span>
             </div>
 
@@ -1754,7 +1810,10 @@ export const GameTable: React.FC<GameTableProps> = ({
 
             <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 10 }}>
               {leftNeighbor && rightNeighbor && (
-                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                <span
+                  className="desktop-only-inline"
+                  style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}
+                >
                   ↖ Next: <strong style={{ color: 'var(--text-secondary)' }}>{leftNeighbor.name}</strong>
                 </span>
               )}
