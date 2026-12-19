@@ -168,7 +168,7 @@ function getCardRuleSummary(card: Card, doppelgangerTarget: Card | null): string
     return `${SUIT_META[card.suit].name} suit, rank ${card.rank} (1–13). Must follow lead suit if able.`;
   }
   if (card.kind === 'necromancer') {
-    return 'Unsuited — may always be played. First Necromancer in a trick wins (unless Cthulhu is played).';
+    return 'Unsuited — may always be played. First Necromancer wins (unless Cthulhu is played), and players after it no longer have to follow suit.';
   }
   if (card.kind === 'lunatic') {
     return 'Unsuited — may always be played. Lower than all number cards.';
@@ -814,12 +814,19 @@ export const GameTable: React.FC<GameTableProps> = ({
                   )
                 ) : displayTrick.suitLockedFree ? (
                   (() => {
-                    const shogNecro = displayTrick.cards.find(
+                    const cthulhuPlayed = displayTrick.cards.some(
+                      (c) => c.effective.kind === 'cthulhu'
+                    );
+                    const shogNecro = displayTrick.cards.some(
                       (c) => c.effective.shoggothMode === 'necromancer'
                     );
-                    return shogNecro
-                      ? `Trick #${displayTrick.trickNumber} • Shoggoth → 🔮 Necromancer (Free Play)`
-                      : `Trick #${displayTrick.trickNumber} • Free Play — Any card allowed`;
+                    if (cthulhuPlayed) {
+                      return `Trick #${displayTrick.trickNumber} • 🐙 Cthulhu in trick — Free Play (any color allowed)`;
+                    }
+                    if (shogNecro) {
+                      return `Trick #${displayTrick.trickNumber} • Shoggoth → 🔮 Necromancer — Free Play (any color allowed)`;
+                    }
+                    return `Trick #${displayTrick.trickNumber} • 🔮 Necromancer in trick — Free Play (any color allowed)`;
                   })()
                 ) : displayTrick.leadSuit ? (
                   <span>
@@ -1287,6 +1294,18 @@ export const GameTable: React.FC<GameTableProps> = ({
                     >
                       Continue →
                     </button>
+                  ) : displayTrick.suitLockedFree ? (
+                    <span
+                      className="stat-pill"
+                      style={{
+                        fontSize: '0.76rem',
+                        padding: '4px 10px',
+                        borderColor: 'var(--arcane-border)',
+                        color: 'var(--arcane-accent)',
+                      }}
+                    >
+                      🔓 Free Play
+                    </span>
                   ) : displayTrick.leadSuit ? (
                     <span
                       className={`stat-pill trump-${displayTrick.leadSuit}`}
@@ -1294,13 +1313,6 @@ export const GameTable: React.FC<GameTableProps> = ({
                     >
                       Lead: {SUIT_META[displayTrick.leadSuit].symbol}{' '}
                       {SUIT_META[displayTrick.leadSuit].name}
-                    </span>
-                  ) : displayTrick.suitLockedFree ? (
-                    <span
-                      className="stat-pill"
-                      style={{ fontSize: '0.76rem', padding: '4px 10px' }}
-                    >
-                      Free Play
                     </span>
                   ) : null}
                 </div>

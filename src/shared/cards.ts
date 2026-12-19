@@ -48,7 +48,7 @@ export const SPECIAL_CARD_META: Record<SpecialCardId, SpecialCardMeta> = {
     valueLabel: 'Necro / Lunatic',
     trumpRevealRule: 'Dealer chooses trump suit',
     description:
-      'When played, choose whether it acts as a Necromancer or a Lunatic for the rest of the trick.',
+      'When played, choose whether it acts as a Necromancer or a Lunatic for the rest of the trick (if Necromancer, players after it no longer have to follow suit).',
   },
   cthulhu: {
     id: 'cthulhu',
@@ -57,7 +57,7 @@ export const SPECIAL_CARD_META: Record<SpecialCardId, SpecialCardMeta> = {
     valueLabel: 'MAX',
     trumpRevealRule: 'Dealer chooses trump suit',
     description:
-      'Highest value in the game — beats every Necromancer and wins every trick, unless the Dreamer is in the same trick! Always played together with Dreamer.',
+      'Highest value in the game — beats every Necromancer and wins every trick (unless Dreamer is in the same trick), and players after it no longer have to follow suit! Always paired with Dreamer.',
     pairedWith: 'dreamer',
   },
   dreamer: {

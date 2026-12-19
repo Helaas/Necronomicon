@@ -103,12 +103,14 @@ export const RulesModal: React.FC<RulesModalProps> = ({ onClose }) => {
                 </p>
                 <ul style={{ margin: '6px 0 0', paddingLeft: 20, color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
                   <li>
-                    <strong>Necromancer lead:</strong> Everyone else may play any card.
+                    <strong>Necromancer (or Cthulhu / Shoggoth as Necromancer):</strong> Once played
+                    at any point in a trick (leading or mid-trick), all subsequent players in that
+                    trick no longer have to follow suit and may play any card!
                   </li>
                   <li>
                     <strong>Lunatic lead:</strong> Everyone may play any card until someone plays a
                     Necromancer (stays free play) or a suited card (remaining players must follow
-                    that suit).
+                    that suit until a Necromancer/Cthulhu is played).
                   </li>
                 </ul>
               </section>

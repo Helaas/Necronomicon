@@ -151,12 +151,18 @@ export function updateTrickLeadState(
   trick: Pick<TrickState, 'leadSuit' | 'suitLockedFree'>,
   effective: EffectiveCardProps
 ): { leadSuit: Suit | null; suitLockedFree: boolean } {
-  if (trick.suitLockedFree || trick.leadSuit !== null) {
-    return { leadSuit: trick.leadSuit, suitLockedFree: trick.suitLockedFree };
+  if (trick.suitLockedFree) {
+    return { leadSuit: trick.leadSuit, suitLockedFree: true };
   }
 
+  // Once a Necromancer (including Shoggoth as Necromancer / Doppelgänger copying one)
+  // or Cthulhu is played at any point in the trick, subsequent players no longer have to follow suit.
   if (effective.kind === 'necromancer' || effective.kind === 'cthulhu') {
-    return { leadSuit: null, suitLockedFree: true };
+    return { leadSuit: trick.leadSuit, suitLockedFree: true };
+  }
+
+  if (trick.leadSuit !== null) {
+    return { leadSuit: trick.leadSuit, suitLockedFree: false };
   }
 
   if (effective.suit) {

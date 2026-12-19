@@ -160,9 +160,119 @@ describe('Base Game Trick-Taking, Predictions, and Suit Following', () => {
     expect(state.trumpSuit).toBe('green');
     expect(state.phase).toBe('predicting');
   });
+
+  it('frees subsequent players from following suit once a Necromancer is played mid-trick', () => {
+    const state = makeThreePlayerGame();
+    startGame(state, 'p1', { initialDealerIndex: 2 }); // p1 leads
+    beginRound(state, 2, 2, {
+      deckOverride: [
+        c('number', 'yellow', 1), // p1 card 1 (leads Yellow!)
+        c('necromancer', undefined, undefined, '-1'), // p2 card 1 (mid-trick Necromancer!)
+        c('number', 'yellow', 8), // p3 card 1 (holds Yellow 8...)
+        c('number', 'red', 5), // p1 card 2
+        c('number', 'green', 6), // p2 card 2
+        c('number', 'blue', 12), // p3 card 2 (...AND Blue 12!)
+        c('number', 'red', 2), // trump
+      ],
+    });
+
+    submitPrediction(state, 'p1', 0);
+    submitPrediction(state, 'p2', 1);
+    submitPrediction(state, 'p3', 0);
+
+    // p1 leads Yellow 1 -> Yellow is temporarily required
+    playCard(state, 'p1', 'yellow-1');
+    expect(state.currentTrick?.leadSuit).toBe('yellow');
+    expect(state.currentTrick?.suitLockedFree).toBe(false);
+
+    // p2 plays Necromancer mid-trick -> breaks suit requirement for p3!
+    playCard(state, 'p2', 'necromancer-1');
+    expect(state.currentTrick?.suitLockedFree).toBe(true);
+
+    // p3 holds Yellow 8 AND Blue 12, and is now allowed to play Blue 12!
+    expect(
+      canPlayCard(c('number', 'blue', 12), state.players[2].hand, state.currentTrick)
+        .allowed
+    ).toBe(true);
+    playCard(state, 'p3', 'blue-12');
+    expect(state.lastCompletedTrick?.winnerId).toBe('p2');
+  });
 });
 
 describe('All 9 Expanded Special Cards', () => {
+  it('frees subsequent players from following suit after mid-trick Cthulhu or Shoggoth-as-Necromancer, but NOT Shoggoth-as-Lunatic', () => {
+    // 1. Shoggoth as Necromancer mid-trick unlocks free play
+    const shogNecroGame = makeThreePlayerGame(['shoggoth']);
+    startGame(shogNecroGame, 'p1', { initialDealerIndex: 2 });
+    beginRound(shogNecroGame, 2, 2, {
+      deckOverride: [
+        c('number', 'yellow', 4), // p1
+        c('shoggoth'), // p2
+        c('number', 'yellow', 9), // p3
+        c('number', 'red', 3), // p1
+        c('number', 'green', 7), // p2
+        c('number', 'blue', 11), // p3
+        c('number', 'red', 10),
+      ],
+    });
+    submitPrediction(shogNecroGame, 'p1', 0);
+    submitPrediction(shogNecroGame, 'p2', 1);
+    submitPrediction(shogNecroGame, 'p3', 0);
+
+    playCard(shogNecroGame, 'p1', 'yellow-4');
+    playCard(shogNecroGame, 'p2', 'shoggoth', { shoggothAs: 'necromancer' });
+    expect(shogNecroGame.currentTrick?.suitLockedFree).toBe(true);
+    // p3 can play Blue 11 despite holding Yellow 9!
+    playCard(shogNecroGame, 'p3', 'blue-11');
+    expect(shogNecroGame.lastCompletedTrick?.winnerId).toBe('p2');
+
+    // 2. Shoggoth as Lunatic mid-trick does NOT unlock free play
+    const shogLunGame = makeThreePlayerGame(['shoggoth']);
+    startGame(shogLunGame, 'p1', { initialDealerIndex: 2 });
+    beginRound(shogLunGame, 2, 2, {
+      deckOverride: [
+        c('number', 'yellow', 4), // p1
+        c('shoggoth'), // p2
+        c('number', 'yellow', 9), // p3
+        c('number', 'red', 3), // p1
+        c('number', 'green', 7), // p2
+        c('number', 'blue', 11), // p3
+        c('number', 'red', 10),
+      ],
+    });
+    submitPrediction(shogLunGame, 'p1', 0);
+    submitPrediction(shogLunGame, 'p2', 0);
+    submitPrediction(shogLunGame, 'p3', 1);
+
+    playCard(shogLunGame, 'p1', 'yellow-4');
+    playCard(shogLunGame, 'p2', 'shoggoth', { shoggothAs: 'lunatic' });
+    expect(shogLunGame.currentTrick?.suitLockedFree).toBe(false);
+    expect(() => playCard(shogLunGame, 'p3', 'blue-11')).toThrow(/follow the lead suit/i);
+
+    // 3. Cthulhu mid-trick unlocks free play
+    const cthulhuGame = makeThreePlayerGame(['cthulhu', 'dreamer']);
+    startGame(cthulhuGame, 'p1', { initialDealerIndex: 2 });
+    beginRound(cthulhuGame, 2, 2, {
+      deckOverride: [
+        c('number', 'yellow', 4), // p1
+        c('cthulhu'), // p2
+        c('number', 'yellow', 9), // p3
+        c('number', 'red', 3), // p1
+        c('number', 'green', 7), // p2
+        c('number', 'blue', 11), // p3
+        c('number', 'red', 10),
+      ],
+    });
+    submitPrediction(cthulhuGame, 'p1', 0);
+    submitPrediction(cthulhuGame, 'p2', 1);
+    submitPrediction(cthulhuGame, 'p3', 0);
+
+    playCard(cthulhuGame, 'p1', 'yellow-4');
+    playCard(cthulhuGame, 'p2', 'cthulhu');
+    expect(cthulhuGame.currentTrick?.suitLockedFree).toBe(true);
+    playCard(cthulhuGame, 'p3', 'blue-11');
+    expect(cthulhuGame.lastCompletedTrick?.winnerId).toBe('p2');
+  });
   it('Dreamer beats Cthulhu when both are in the same trick, while Cthulhu beats Necromancer otherwise', () => {
     const cthulhuOnly = evaluateTrickOutcome(
       [

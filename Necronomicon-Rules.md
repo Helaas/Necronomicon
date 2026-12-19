@@ -85,7 +85,7 @@ The total number of predicted tricks for all players cannot be the same as the n
 
 If you were the first player to make a prediction, you will also play the first card and lead the first trick. All other players follow in clockwise order and play one card each.
 
-When playing cards, make sure you follow these rules: If you play the first card into a trick, you may play any card from your hand. However, all other players must **follow suit**. This means that they **must** play a card of the **same color** as the first card in the trick. You can only play a trump or another suit if you do not have any cards of the required suit in your hand. While a trick is being played, the suit you must follow never changes.
+When playing cards, make sure you follow these rules: If you play the first card into a trick, you may play any card from your hand. However, all other players must **follow suit** until a **Necromancer** (or equivalent, such as *Cthulhu* or the *Shoggoth* played as a Necromancer) is played into the trick. Following suit means that you **must** play a card of the **same color** as the first suited card in the trick. You can only play a trump or another suit if you do not have any cards of the required suit in your hand, or after a Necromancer (or *Cthulhu* / *Shoggoth* as Necromancer) has already been played in that trick. Otherwise, while a trick is being played, the required suit never changes.
 
 **Necromancers and Lunatics do not belong to any suit. They can be played at any time, even if you could follow suit.**
 
@@ -107,7 +107,7 @@ You then lead the next trick by playing any card from your hand.
 
 #### Necromancers and Lunatics
 
-If you lead a trick with a **Necromancer**, all the other players may play any card they choose, including other Necromancers or Lunatics. The trick is won by the first Necromancer played.
+Once a **Necromancer** is played into a trick — whether as the opening lead or later in the trick after a color was already led — all subsequent players in that trick no longer have to follow suit and may play any card they choose, including other Necromancers or Lunatics. The trick is won by the first Necromancer played.
 
 > **Example**
 >
@@ -172,7 +172,7 @@ Shuffle the chosen special cards and the 60 character cards together. Since you 
 
 ## Shoggoth
 
-The *Shoggoth* is either a Lunatic or a Necromancer. When you play the *Shoggoth*, announce whether you want it to be a Lunatic or a Necromancer and play it with the corresponding side facing towards the center of the table. After playing the *Shoggoth*, treat it like a Lunatic or a Necromancer.
+The *Shoggoth* is either a Lunatic or a Necromancer. When you play the *Shoggoth*, announce whether you want it to be a Lunatic or a Necromancer and play it with the corresponding side facing towards the center of the table. After playing the *Shoggoth*, treat it like a Lunatic or a Necromancer (if played as a Necromancer, all subsequent players in that trick no longer have to follow suit).
 
 If you reveal the *Shoggoth* when determining the trump suit, you choose trumps.
 
@@ -180,7 +180,7 @@ If you reveal the *Shoggoth* when determining the trump suit, you choose trumps.
 
 *Cthulhu* is the card with the highest value in the game. It is higher than any Necromancer and wins every trick – unless *Cthulhu* and the *Dreamer* are in the same trick (see *Dreamer*)!
 
-If you reveal *Cthulhu* when determining the trump suit, you choose trumps. If you lead a trick with *Cthulhu*, the same rules apply as when leading with a Necromancer.
+If you reveal *Cthulhu* when determining the trump suit, you choose trumps. Once *Cthulhu* is played into a trick (whether leading or mid-trick), all subsequent players in that trick no longer have to follow suit and may play any card they choose, just as with a Necromancer.
 
 ## Dreamer
 

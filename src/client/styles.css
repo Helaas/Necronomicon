@@ -1975,6 +1975,12 @@ select:focus-visible,
     border-radius: 5px;
     padding: 2px 4px;
   }
+  .game-card.size-small .card-bottom-label {
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 0.55rem;
+    letter-spacing: -0.01em;
+    padding: 2px 1px;
+  }
 }
 
 .card-trump-star {
