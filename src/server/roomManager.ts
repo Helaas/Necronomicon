@@ -3,7 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { WebSocket } from 'ws';
 import { stepBotAction } from '../shared/bot.js';
-import { pickNextBotPersonality } from '../shared/botPersonalities.js';
+import {
+  pickBotReactions,
+  pickNextBotPersonality,
+  takeReactionSnapshot,
+  type ReactionSnapshot,
+} from '../shared/botPersonalities.js';
 import {
   addPlayerToLobby,
   advanceAfterTrickComplete,
@@ -28,6 +33,8 @@ import { GameState } from '../shared/types.js';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const TRICK_PAUSE_MS = 2650;
+const REACTION_DELAY_MIN_MS = 350;
+const REACTION_DELAY_SPREAD_MS = 900;
 
 interface ManagedRoom {
   state: GameState;
@@ -38,6 +45,10 @@ interface ManagedRoom {
   updatedAt: number;
   botTimer: NodeJS.Timeout | null;
   trickTimer: NodeJS.Timeout | null;
+  /** Bot reactions waiting to be shown */
+  reactionTimers: Set<NodeJS.Timeout>;
+  /** What the table looked like at the last commit, to notice what bots may react to */
+  reactionSnapshot: ReactionSnapshot;
 }
 
 interface SocketContext {
@@ -76,8 +87,7 @@ export class RoomManager {
     clearInterval(this.cleanupInterval);
     if (this.saveTimer) clearTimeout(this.saveTimer);
     for (const room of this.rooms.values()) {
-      if (room.botTimer) clearTimeout(room.botTimer);
-      if (room.trickTimer) clearTimeout(room.trickTimer);
+      this.clearRoomTimers(room);
     }
   }
 
@@ -158,6 +168,8 @@ export class RoomManager {
           updatedAt: Date.now(),
           botTimer: null,
           trickTimer: null,
+          reactionTimers: new Set(),
+          reactionSnapshot: takeReactionSnapshot(state),
         };
 
         this.rooms.set(roomCode, room);
@@ -379,10 +391,32 @@ export class RoomManager {
       }
     }
 
+    this.commit(room);
+  }
+
+  /** Publishes a changed room: clients, bot reactions, follow-up actions and persistence */
+  private commit(room: ManagedRoom): void {
     room.updatedAt = Date.now();
     this.broadcastRoom(room);
+    this.scheduleBotReactions(room);
     this.scheduleAutomatedTransitions(room);
     this.scheduleSave();
+  }
+
+  private scheduleBotReactions(room: ManagedRoom): void {
+    const reactions = pickBotReactions(room.reactionSnapshot, room.state);
+    room.reactionSnapshot = takeReactionSnapshot(room.state);
+
+    for (const { playerId, playerName, emoji } of reactions) {
+      const timer = setTimeout(
+        () => {
+          room.reactionTimers.delete(timer);
+          this.broadcastMessage(room, { type: 'player_reaction', playerId, playerName, emoji });
+        },
+        REACTION_DELAY_MIN_MS + Math.random() * REACTION_DELAY_SPREAD_MS
+      );
+      room.reactionTimers.add(timer);
+    }
   }
 
   private scheduleAutomatedTransitions(room: ManagedRoom): void {
@@ -399,10 +433,7 @@ export class RoomManager {
           room.trickTimer = null;
           if (room.state.phase === 'trick_complete') {
             advanceAfterTrickComplete(room.state);
-            room.updatedAt = Date.now();
-            this.broadcastRoom(room);
-            this.scheduleAutomatedTransitions(room);
-            this.scheduleSave();
+            this.commit(room);
           }
         }, TRICK_PAUSE_MS);
       }
@@ -420,10 +451,7 @@ export class RoomManager {
         try {
           const acted = stepBotAction(room.state);
           if (acted) {
-            room.updatedAt = Date.now();
-            this.broadcastRoom(room);
-            this.scheduleAutomatedTransitions(room);
-            this.scheduleSave();
+            this.commit(room);
           }
         } catch (err) {
           console.error('Bot step error:', err);
@@ -554,6 +582,8 @@ export class RoomManager {
       clearTimeout(room.trickTimer);
       room.trickTimer = null;
     }
+    for (const timer of room.reactionTimers) clearTimeout(timer);
+    room.reactionTimers.clear();
   }
 
   private deleteRoom(roomCode: string): void {
@@ -631,6 +661,8 @@ export class RoomManager {
           updatedAt: snap.updatedAt,
           botTimer: null,
           trickTimer: null,
+          reactionTimers: new Set(),
+          reactionSnapshot: takeReactionSnapshot(snap.state),
         };
         this.rooms.set(snap.state.roomCode, room);
         this.scheduleAutomatedTransitions(room);

@@ -11,7 +11,8 @@ A real-time multiplayer browser implementation of **[Necronomicon](./Necronomico
 - **Phone & Desktop Friendly**:
   - Responsive `100dvh` tabletop layout with safe-area support, `>= 48px` accessible tap targets, tap-to-inspect + tap-to-confirm card play (preventing accidental misplays on small screens), native mobile share sheet (`navigator.share`) invite links (`?room=CODE`), and automatic WebSocket reconnection when phones lock or switch networks.
 - **AI Cultist Bots & Persistence**:
-  - Fill open seats with AI bots to practice or play with fewer than 3 humans.
+  - Fill open seats with AI bots to practice or play with fewer than 3 humans. Bots count cards, plan their bid for the whole hand, and only ever use information a human at the table would have.
+  - Seven characters with their own play style and emoji reactions, from the gambling *Abdul Alhazred* to the calculating *Randolph Carter* and the leader-sabotaging *Asenath Waite*. `npm run sim:bots` measures how well they bid and play.
   - Active rooms persist to `data/rooms.json` so games survive server restarts.
 
 ---

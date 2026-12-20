@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { describeBot } from '../../shared/botPersonalities.js';
 import {
   formatCardName,
   SPECIAL_CARD_META,
@@ -1072,7 +1073,10 @@ export const GameTable: React.FC<GameTableProps> = ({
                           opp.connected ? 'online' : 'offline'
                         }`}
                       />
-                      <span className="seat-name" title={opp.name}>
+                      <span
+                        className="seat-name"
+                        title={opp.isBot ? `${opp.name}, ${describeBot(opp)}` : opp.name}
+                      >
                         {opp.name}
                       </span>
                     </div>

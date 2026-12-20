@@ -373,6 +373,29 @@ select:focus-visible,
   min-width: 0;
 }
 
+.seat-row > .btn {
+  flex-shrink: 0;
+}
+
+.seat-identity {
+  min-width: 0;
+}
+
+.seat-identity-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.seat-tagline {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
 .status-dot {
   width: 10px;
   height: 10px;

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { describeBot } from '../../shared/botPersonalities.js';
 import { getOfficialMaxRounds, SPECIAL_CARD_META } from '../../shared/cards.js';
 import { ClientMessage } from '../../shared/protocol.js';
 import {
@@ -127,12 +128,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                       className={`status-dot ${p.connected ? 'online' : 'offline'}`}
                       title={p.connected ? 'Online' : 'Offline'}
                     />
-                    <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {p.name}
-                    </strong>
-                    {p.id === view.youId && <span className="badge-tag">You</span>}
-                    {p.id === view.hostId && <span className="badge-tag">Host</span>}
-                    {p.isBot && <span className="badge-tag">AI Bot</span>}
+                    <div className="seat-identity">
+                      <div className="seat-identity-line">
+                        <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {p.name}
+                        </strong>
+                        {p.id === view.youId && <span className="badge-tag">You</span>}
+                        {p.id === view.hostId && <span className="badge-tag">Host</span>}
+                        {p.isBot && <span className="badge-tag">AI Bot</span>}
+                      </div>
+                      {p.isBot && <p className="seat-tagline">{describeBot(p)}</p>}
+                    </div>
                   </div>
                   {isHost && p.id !== view.youId && (
                     <button
