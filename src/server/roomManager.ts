@@ -618,6 +618,7 @@ export class RoomManager {
       const now = Date.now();
       for (const snap of snapshots) {
         if (now - snap.updatedAt > ROOM_TTL_MS) continue;
+        snap.state.roundTricks = snap.state.roundTricks ?? [];
         for (const p of snap.state.players) {
           p.connected = p.isBot;
           p.dynamitedWins = p.dynamitedWins ?? 0;

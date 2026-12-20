@@ -96,10 +96,24 @@ export interface PlayerRoundHistory {
   hit: boolean;
 }
 
+export const BOT_PERSONALITY_IDS = [
+  'abdul',
+  'lavinia',
+  'randolph',
+  'asenath',
+  'herbert',
+  'keziah',
+  'erich',
+] as const;
+
+export type BotPersonalityId = (typeof BOT_PERSONALITY_IDS)[number];
+
 export interface PlayerState {
   id: string;
   name: string;
   isBot: boolean;
+  /** Play style of a bot (absent for humans and for bots saved before personalities existed) */
+  botPersonality?: BotPersonalityId;
   connected: boolean;
   seatIndex: number;
   score: number;
@@ -156,6 +170,8 @@ export interface GameState {
   remainingDeckCount: number;
   currentTrick: TrickState | null;
   lastCompletedTrick: TrickState | null;
+  /** Every completed trick of the current round (server only: the bots' card memory) */
+  roundTricks: TrickState[];
   tricksPlayedInRound: number;
   dynamitedTricksInRound: number;
   pendingEffects: PendingEffect[];
@@ -169,6 +185,7 @@ export interface PublicPlayerView {
   id: string;
   name: string;
   isBot: boolean;
+  botPersonality?: BotPersonalityId;
   connected: boolean;
   seatIndex: number;
   score: number;

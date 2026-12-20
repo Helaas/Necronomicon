@@ -17,6 +17,7 @@ import {
   updateTrickLeadState,
 } from './rules.js';
 import {
+  BotPersonalityId,
   Card,
   ClientGameView,
   GameLogEntry,
@@ -92,6 +93,7 @@ export function createInitialGameState(
     remainingDeckCount: 0,
     currentTrick: null,
     lastCompletedTrick: null,
+    roundTricks: [],
     tricksPlayedInRound: 0,
     dynamitedTricksInRound: 0,
     pendingEffects: [],
@@ -108,7 +110,8 @@ export function addPlayerToLobby(
   state: GameState,
   playerId: string,
   name: string,
-  isBot = false
+  isBot = false,
+  botPersonality?: BotPersonalityId
 ): PlayerState {
   if (state.phase !== 'lobby') {
     throw new Error('Cannot join after the game has already started.');
@@ -137,6 +140,7 @@ export function addPlayerToLobby(
     dynamitedWins: 0,
     readyForNextRound: isBot,
     history: [],
+    ...(isBot && botPersonality ? { botPersonality } : {}),
   };
 
   state.players.push(player);
@@ -220,6 +224,7 @@ export function returnToLobby(state: GameState, actorId: string): void {
   state.activePlayerId = null;
   state.currentTrick = null;
   state.lastCompletedTrick = null;
+  state.roundTricks = [];
   state.pendingEffects = [];
   state.trumpCardOnDeck = null;
   state.doppelgangerTarget = null;
@@ -291,6 +296,7 @@ export function beginRound(
   state.dealerIndex = dealerIndex;
   state.currentTrick = null;
   state.lastCompletedTrick = null;
+  state.roundTricks = [];
   state.tricksPlayedInRound = 0;
   state.dynamitedTricksInRound = 0;
   state.pendingEffects = [];
@@ -679,6 +685,9 @@ function advancePendingEffectsOrCompleteTrick(state: GameState): void {
   const nextEffect = state.pendingEffects[0];
   if (!nextEffect) {
     state.lastCompletedTrick = state.currentTrick;
+    if (state.currentTrick) {
+      state.roundTricks.push(state.currentTrick);
+    }
     state.phase = 'trick_complete';
     state.activePlayerId = state.nextTrickLeaderId;
     return;
@@ -942,6 +951,7 @@ export function buildClientGameView(
     id: p.id,
     name: p.name,
     isBot: p.isBot,
+    botPersonality: p.botPersonality,
     connected: p.connected,
     seatIndex: p.seatIndex,
     score: p.score,
