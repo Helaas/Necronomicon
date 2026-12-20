@@ -141,6 +141,26 @@ const AnimatedPlayedCard: React.FC<{
   );
 };
 
+function formatCompactCardTag(card: Card): string {
+  if (card.kind === 'number' && card.suit && card.rank !== undefined) {
+    return `${SUIT_META[card.suit].symbol}${card.rank}`;
+  }
+  switch (card.kind) {
+    case 'necromancer':
+      return 'Necro';
+    case 'lunatic':
+      return 'Lunatic';
+    case 'unreliable_narrator':
+      return 'Narrator';
+    case 'grave_robber':
+      return 'Robber';
+    case 'doppelganger':
+      return 'Copy';
+    default:
+      return formatCardName(card);
+  }
+}
+
 function formatPlayedBadge(entry: PlayedTrickCard): string | null {
   if (entry.swappedInByGraveRobber) return 'Swapped in';
   if (entry.effective.shoggothMode) {
@@ -270,6 +290,13 @@ export const GameTable: React.FC<GameTableProps> = ({
   );
 
   const dealerPlayer = view.players[view.dealerIndex] ?? null;
+
+  const deepOneSwapPlayer = useMemo(() => {
+    if (!view.deepOneSwap) return null;
+    return (
+      view.players.find((p) => p.id === view.deepOneSwap?.playerId) ?? null
+    );
+  }, [view.deepOneSwap, view.players]);
 
   const totalPredicted = view.players.reduce(
     (sum, p) => sum + (p.prediction ?? 0),
@@ -639,6 +666,19 @@ export const GameTable: React.FC<GameTableProps> = ({
               <strong>Trump Card on Deck:</strong>{' '}
               {view.trumpCardOnDeck ? formatCardName(view.trumpCardOnDeck) : 'None (all cards dealt)'}
             </div>
+            {view.deepOneSwap ? (
+              <div style={{ color: '#9ffcf2' }}>
+                <strong>🌊 Deep One Swap:</strong>{' '}
+                {view.deepOneSwap.playerId === view.youId
+                  ? 'You'
+                  : deepOneSwapPlayer?.name ?? 'A player'}{' '}
+                received <strong>{formatCardName(view.deepOneSwap.takenCard)}</strong>
+              </div>
+            ) : view.trumpCardOnDeck?.kind === 'deep_one' ? (
+              <div style={{ color: '#9ffcf2' }}>
+                <strong>🌊 Deep One:</strong> Flipped directly from deck (nobody received a card)
+              </div>
+            ) : null}
             {view.settings.specialCards.includes('doppelganger') && (
               <div style={{ color: 'var(--arcane-accent)' }}>
                 <strong>Doppelgänger Copies:</strong>{' '}
@@ -767,6 +807,36 @@ export const GameTable: React.FC<GameTableProps> = ({
             <div style={{ color: 'var(--text-muted)' }}>
               Dealer: {dealerPlayer?.name ?? '—'} ★
             </div>
+            {view.deepOneSwap ? (
+              <div
+                style={{
+                  marginTop: 2,
+                  color: '#9ffcf2',
+                  fontWeight: 700,
+                }}
+                title={`${
+                  deepOneSwapPlayer?.name ?? 'Player'
+                } exchanged Deep One and received ${formatCardName(
+                  view.deepOneSwap.takenCard
+                )}`}
+              >
+                🌊{' '}
+                {view.deepOneSwap.playerId === view.youId
+                  ? 'You'
+                  : deepOneSwapPlayer?.name.split(' ')[0] ?? 'Player'}{' '}
+                got {formatCardName(view.deepOneSwap.takenCard)}
+              </div>
+            ) : view.trumpCardOnDeck?.kind === 'deep_one' ? (
+              <div
+                style={{
+                  marginTop: 2,
+                  color: 'var(--text-muted)',
+                  fontSize: '0.72rem',
+                }}
+              >
+                Flipped from deck (no swap)
+              </div>
+            ) : null}
             {view.dynamitedTricksInRound > 0 && (
               <div
                 data-dynamite-target="true"
@@ -1125,6 +1195,22 @@ export const GameTable: React.FC<GameTableProps> = ({
                           🧨{opp.dynamitedWins}
                         </span>
                       )}
+                      {view.deepOneSwap?.playerId === opp.id && (
+                        <span
+                          className="deep-one-seat-chip"
+                          title={`${opp.name} exchanged Deep One and received ${formatCardName(
+                            view.deepOneSwap.takenCard
+                          )}`}
+                        >
+                          🌊
+                          <span className="desktop-only-inline">
+                            Got {formatCardName(view.deepOneSwap.takenCard)}
+                          </span>
+                          <span className="mobile-only-inline">
+                            {formatCompactCardTag(view.deepOneSwap.takenCard)}
+                          </span>
+                        </span>
+                      )}
                     </div>
                     <span style={{ whiteSpace: 'nowrap' }}>
                       {opp.score}
@@ -1365,48 +1451,88 @@ export const GameTable: React.FC<GameTableProps> = ({
           </div>
         )}
 
-        {view.phase === 'deep_one_trigger' && (
-          <div className="phase-prompt-card" role="region" aria-label="Deep One Trump Choice">
-            <h2 className="prompt-title">🌊 The Deep One Rises!</h2>
-            {isMyTurn ? (
-              <>
-                <p className="prompt-desc">
-                  Your <strong>Deep One</strong> was exchanged for{' '}
-                  <strong>
-                    {view.doppelgangerTarget
-                      ? formatCardName(view.doppelgangerTarget)
-                      : 'the trump card'}
-                  </strong>{' '}
-                  (now in your hand). Choose the trump suit or declare No Trumps:
-                </p>
-                <div className="suit-choice-grid cols-4">
-                  {SUITS.map((suit) => (
-                    <button
-                      key={suit}
-                      type="button"
-                      className={`btn btn-suit-${suit}`}
-                      onClick={() => sendMessage({ type: 'resolve_deep_one', suit })}
-                    >
-                      {SUIT_META[suit].symbol} {SUIT_META[suit].name}
-                    </button>
-                  ))}
+        {view.phase === 'deep_one_trigger' && (() => {
+          const takenCard =
+            view.deepOneSwap?.takenCard ?? view.doppelgangerTarget;
+          const holderName = isMyTurn
+            ? 'You'
+            : activePlayer?.name ?? deepOneSwapPlayer?.name ?? 'Player';
+
+          return (
+            <div className="phase-prompt-card" role="region" aria-label="Deep One Trump Choice">
+              <h2 className="prompt-title">🌊 The Deep One Rises!</h2>
+
+              {/* Visual Card Exchange Shown to Every Player at the Table */}
+              {takenCard && (
+                <div className="deep-one-swap-showcase">
+                  <div className="deep-one-swap-col">
+                    <CardView
+                      card={{ id: 'deep_one', kind: 'deep_one' }}
+                      size="small"
+                    />
+                    <span>Placed on deck</span>
+                  </div>
+                  <span
+                    style={{
+                      fontSize: '1.3rem',
+                      fontWeight: 800,
+                      color: '#6df7ea',
+                    }}
+                    aria-hidden="true"
+                  >
+                    ⇄
+                  </span>
+                  <div className="deep-one-swap-col">
+                    <CardView card={takenCard} size="small" />
+                    <strong style={{ color: '#9ffcf2' }}>
+                      → {holderName}
+                    </strong>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => sendMessage({ type: 'resolve_deep_one', suit: null })}
-                >
-                  ∅ Declare No Trumps
-                </button>
-              </>
-            ) : (
-              <p className="prompt-desc">
-                <strong>{activePlayer?.name}</strong> exchanged the Deep One for the
-                revealed trump card and is choosing trumps...
-              </p>
-            )}
-          </div>
-        )}
+              )}
+
+              {isMyTurn ? (
+                <>
+                  <p className="prompt-desc">
+                    Your <strong>Deep One</strong> was exchanged for{' '}
+                    <strong style={{ color: '#9ffcf2' }}>
+                      {takenCard ? formatCardName(takenCard) : 'the trump card'}
+                    </strong>{' '}
+                    (now in your hand). Choose the trump suit or declare No Trumps:
+                  </p>
+                  <div className="suit-choice-grid cols-4">
+                    {SUITS.map((suit) => (
+                      <button
+                        key={suit}
+                        type="button"
+                        className={`btn btn-suit-${suit}`}
+                        onClick={() => sendMessage({ type: 'resolve_deep_one', suit })}
+                      >
+                        {SUIT_META[suit].symbol} {SUIT_META[suit].name}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => sendMessage({ type: 'resolve_deep_one', suit: null })}
+                  >
+                    ∅ Declare No Trumps
+                  </button>
+                </>
+              ) : (
+                <p className="prompt-desc">
+                  <strong>{holderName}</strong> exchanged <strong>Deep One</strong> and
+                  received{' '}
+                  <strong style={{ color: '#9ffcf2' }}>
+                    {takenCard ? formatCardName(takenCard) : 'the revealed trump card'}
+                  </strong>{' '}
+                  into their hand! Waiting for {holderName} to choose trumps…
+                </p>
+              )}
+            </div>
+          );
+        })()}
 
         {view.phase === 'predicting' && (
           <div className="phase-prompt-card" role="region" aria-label="Trick Prediction">
@@ -1433,6 +1559,38 @@ export const GameTable: React.FC<GameTableProps> = ({
                   : '∅ No Trump'}
               </span>
             </div>
+
+            {/* Public Deep One Swap Reminder Banner While Players Bid */}
+            {view.deepOneSwap ? (
+              <div className="deep-one-bidding-banner">
+                <span>
+                  🌊{' '}
+                  <strong>
+                    {view.deepOneSwap.playerId === view.youId
+                      ? 'You'
+                      : deepOneSwapPlayer?.name ?? 'A player'}
+                  </strong>{' '}
+                  swapped Deep One → got{' '}
+                  <strong style={{ color: '#fff' }}>
+                    {formatCardName(view.deepOneSwap.takenCard)}
+                  </strong>
+                </span>
+                <span style={{ fontSize: '0.74rem', opacity: 0.9 }}>
+                  {view.trumpSuit
+                    ? `Chose ${SUIT_META[view.trumpSuit].name}`
+                    : 'Chose No Trumps'}
+                </span>
+              </div>
+            ) : view.trumpCardOnDeck?.kind === 'deep_one' ? (
+              <div className="deep-one-bidding-banner">
+                <span>
+                  🌊 <strong>Deep One</strong> flipped from deck (nobody received a card)
+                </span>
+                <span style={{ fontSize: '0.74rem', opacity: 0.9 }}>
+                  {dealerPlayer?.name} chose trumps
+                </span>
+              </div>
+            ) : null}
 
             {/* Clockwise Sequential Bidding Order (#1 Left of Dealer -> Last: Dealer) */}
             <ol className="bidding-order-list" aria-label="Sequential bidding order">
@@ -1905,6 +2063,16 @@ export const GameTable: React.FC<GameTableProps> = ({
                   title={`You would have won ${you.dynamitedWins} trick(s) blown up by Dynamite (0 pts, led next)`}
                 >
                   🧨×{you.dynamitedWins}
+                </span>
+              )}
+              {view.deepOneSwap?.playerId === you.id && (
+                <span
+                  className="deep-one-seat-chip"
+                  title={`You exchanged Deep One and received ${formatCardName(
+                    view.deepOneSwap.takenCard
+                  )}`}
+                >
+                  🌊 Got {formatCardName(view.deepOneSwap.takenCard)}
                 </span>
               )}
               <span style={{ color: 'var(--text-secondary)' }}>{you.score} XP</span>

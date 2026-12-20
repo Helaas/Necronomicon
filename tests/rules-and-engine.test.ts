@@ -357,11 +357,22 @@ describe('All 9 Expanded Special Cards', () => {
     expect(state.players[0].hand.some((card) => card.id === 'blue-12')).toBe(true);
     expect(state.trumpCardOnDeck?.kind).toBe('deep_one');
     expect(state.doppelgangerTarget?.id).toBe('blue-12');
+    // Other players can see via deepOneSwap exactly which player received which card
+    const observerViewBeforeChoice = buildClientGameView(state, 'p3');
+    expect(observerViewBeforeChoice.deepOneSwap).toEqual({
+      playerId: 'p1',
+      takenCard: { id: 'blue-12', kind: 'number', suit: 'blue', rank: 12 },
+    });
 
     // p1 chooses No Trumps
     resolveDeepOneChoice(state, 'p1', null);
     expect(state.trumpSuit).toBeNull();
     expect(state.phase).toBe('predicting');
+    expect(buildClientGameView(state, 'p3').deepOneSwap).toEqual({
+      playerId: 'p1',
+      takenCard: { id: 'blue-12', kind: 'number', suit: 'blue', rank: 12 },
+      chosenSuit: null,
+    });
 
     submitPrediction(state, 'p1', 1);
     submitPrediction(state, 'p2', 1);

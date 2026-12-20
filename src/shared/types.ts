@@ -152,6 +152,12 @@ export interface GameLogEntry {
   tone?: 'normal' | 'highlight' | 'warning' | 'arcane';
 }
 
+export interface DeepOneSwapInfo {
+  playerId: string;
+  takenCard: Card;
+  chosenSuit?: Suit | null;
+}
+
 export interface GameState {
   roomCode: string;
   hostId: string;
@@ -166,6 +172,8 @@ export interface GameState {
   trumpCardOnDeck: Card | null;
   /** Original card revealed when determining trump suit (what Doppelgänger copies) */
   doppelgangerTarget: Card | null;
+  /** Public record when a player exchanged Deep One for the revealed trump card this round */
+  deepOneSwap: DeepOneSwapInfo | null;
   trumpSuit: Suit | null;
   remainingDeckCount: number;
   currentTrick: TrickState | null;
@@ -215,6 +223,7 @@ export interface ClientGameView {
   activePlayerId: string | null;
   trumpCardOnDeck: Card | null;
   doppelgangerTarget: Card | null;
+  deepOneSwap: DeepOneSwapInfo | null;
   trumpSuit: Suit | null;
   remainingDeckCount: number;
   currentTrick: TrickState | null;

@@ -89,6 +89,7 @@ export function createInitialGameState(
     activePlayerId: null,
     trumpCardOnDeck: null,
     doppelgangerTarget: null,
+    deepOneSwap: null,
     trumpSuit: null,
     remainingDeckCount: 0,
     currentTrick: null,
@@ -228,6 +229,7 @@ export function returnToLobby(state: GameState, actorId: string): void {
   state.pendingEffects = [];
   state.trumpCardOnDeck = null;
   state.doppelgangerTarget = null;
+  state.deepOneSwap = null;
   state.trumpSuit = null;
   state.winnerIds = [];
   for (const p of state.players) {
@@ -303,6 +305,7 @@ export function beginRound(
   state.nextTrickLeaderId = null;
   state.trumpCardOnDeck = null;
   state.doppelgangerTarget = null;
+  state.deepOneSwap = null;
   state.trumpSuit = null;
 
   for (const p of state.players) {
@@ -407,6 +410,10 @@ function finalizeTrumpOrTriggerDeepOne(state: GameState): void {
       const takenTrumpCard = state.trumpCardOnDeck;
       holder.hand.push(takenTrumpCard);
       state.trumpCardOnDeck = deepOneCard;
+      state.deepOneSwap = {
+        playerId: holder.id,
+        takenCard: takenTrumpCard,
+      };
 
       for (const p of state.players) {
         p.hand = sortHand(p.hand, state.trumpSuit);
@@ -469,6 +476,9 @@ export function resolveDeepOneChoice(
 
   const holder = state.players.find((p) => p.id === playerId)!;
   state.trumpSuit = suit;
+  if (state.deepOneSwap) {
+    state.deepOneSwap.chosenSuit = suit;
+  }
   if (suit) {
     addLog(
       state,
@@ -1008,6 +1018,7 @@ export function buildClientGameView(
     activePlayerId: state.activePlayerId,
     trumpCardOnDeck: state.trumpCardOnDeck,
     doppelgangerTarget: state.doppelgangerTarget,
+    deepOneSwap: state.deepOneSwap ?? null,
     trumpSuit: state.trumpSuit,
     remainingDeckCount: state.remainingDeckCount,
     currentTrick: state.currentTrick,

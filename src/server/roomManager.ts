@@ -443,7 +443,9 @@ export class RoomManager {
     // 2. Check if a bot needs to act in the current phase
     if (this.doesBotNeedToAct(state) && !room.botTimer) {
       const delayMs =
-        state.phase === 'predicting'
+        state.phase === 'deep_one_trigger'
+          ? Math.max(2200, state.settings.botDelayMs)
+          : state.phase === 'predicting'
           ? Math.max(1150, state.settings.botDelayMs)
           : state.settings.botDelayMs;
       room.botTimer = setTimeout(() => {
@@ -650,6 +652,7 @@ export class RoomManager {
       for (const snap of snapshots) {
         if (now - snap.updatedAt > ROOM_TTL_MS) continue;
         snap.state.roundTricks = snap.state.roundTricks ?? [];
+        snap.state.deepOneSwap = snap.state.deepOneSwap ?? null;
         for (const p of snap.state.players) {
           p.connected = p.isBot;
           p.dynamitedWins = p.dynamitedWins ?? 0;
