@@ -156,7 +156,10 @@ export function runSelfPlay(options: SelfPlayOptions): SelfPlayReport {
         continue;
       }
 
-      const narratorId = state.phase === 'resolving_narrator' ? state.activePlayerId : null;
+      // With two Narrators in one trick only the last choice settles the bid
+      const settlesBid =
+        state.phase === 'resolving_narrator' && state.pendingEffects[1]?.type !== 'narrator';
+      const narratorId = settlesBid ? state.activePlayerId : null;
       const chooser = state.players.find((p) => p.id === narratorId);
       const bidBefore = chooser?.prediction ?? 0;
 
