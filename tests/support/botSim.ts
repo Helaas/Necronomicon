@@ -5,7 +5,8 @@
  *   npm run sim:bots -- --games 400 --seed 7  # more games / another seed
  */
 import { pathToFileURL } from 'node:url';
-import { pickNextBotName, stepBotAction } from '../../src/shared/bot.js';
+import { stepBotAction } from '../../src/shared/bot.js';
+import { pickNextBotPersonality } from '../../src/shared/botPersonalities.js';
 import {
   addPlayerToLobby,
   advanceAfterTrickComplete,
@@ -108,17 +109,16 @@ export function isReachableBid(
 
 export function createBotTable(
   players: number,
-  specials: readonly SpecialCardId[]
+  specials: readonly SpecialCardId[],
+  rng: () => number
 ): GameState {
-  const state = createInitialGameState('SIM', 'bot-0', pickNextBotName([]));
+  const host = pickNextBotPersonality([], rng);
+  const state = createInitialGameState('SIM', 'bot-0', host.name);
   state.players[0].isBot = true;
+  state.players[0].botPersonality = host.personality;
   for (let seat = 1; seat < players; seat++) {
-    addPlayerToLobby(
-      state,
-      `bot-${seat}`,
-      pickNextBotName(state.players.map((p) => p.name)),
-      true
-    );
+    const { name, personality } = pickNextBotPersonality(state.players, rng);
+    addPlayerToLobby(state, `bot-${seat}`, name, true, personality);
   }
   updateSettings(state, 'bot-0', { specialCards: [...specials] });
   return state;
@@ -143,7 +143,7 @@ export function runSelfPlay(options: SelfPlayOptions): SelfPlayReport {
   };
 
   for (let game = 0; game < games; game++) {
-    const state = createBotTable(players, specials);
+    const state = createBotTable(players, specials, rng);
     startGame(state, state.hostId, { rng });
 
     while (state.phase !== 'game_over') {

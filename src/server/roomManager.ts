@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { WebSocket } from 'ws';
-import { pickNextBotName, stepBotAction } from '../shared/bot.js';
+import { stepBotAction } from '../shared/bot.js';
+import { pickNextBotPersonality } from '../shared/botPersonalities.js';
 import {
   addPlayerToLobby,
   advanceAfterTrickComplete,
@@ -274,8 +275,8 @@ export class RoomManager {
           throw new Error('Only the host can add bots.');
         }
         const botId = `bot-${crypto.randomUUID().slice(0, 8)}`;
-        const botName = pickNextBotName(state.players.map((p) => p.name));
-        addPlayerToLobby(state, botId, botName, true);
+        const { name, personality } = pickNextBotPersonality(state.players);
+        addPlayerToLobby(state, botId, name, true, personality);
         break;
       }
 

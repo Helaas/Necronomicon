@@ -1,4 +1,5 @@
 import { buildBotObservation } from './botKnowledge.js';
+import { chooseBid, choosePass, choosePlay, getBotPersonality } from './botPersonalities.js';
 import { BotEvaluator, pickBest } from './botStrategy.js';
 import {
   chooseTrumpSuit,
@@ -10,25 +11,6 @@ import {
   submitPuppeteerPass,
 } from './engine.js';
 import { Card, GameState, SUITS, Suit } from './types.js';
-
-const BOT_NAMES = [
-  'Abdul Alhazred',
-  'Lavinia Whateley',
-  'Randolph Carter',
-  'Asenath Waite',
-  'Herbert West',
-  'Keziah Mason',
-  'Erich Zann',
-];
-
-export function pickNextBotName(existingNames: string[]): string {
-  for (const candidate of BOT_NAMES) {
-    if (!existingNames.includes(candidate)) {
-      return candidate;
-    }
-  }
-  return `Cultist Bot ${existingNames.length + 1}`;
-}
 
 function pickBestSuitForHand(hand: Card[]): Suit {
   const scores: Record<Suit, number> = {
@@ -55,10 +37,10 @@ function pickBestSuitForHand(hand: Card[]): Suit {
  * Executes a single pending bot action if a bot is currently required to act.
  * Returns true if a bot acted, false otherwise.
  *
- * Bots decide from a BotObservation (public information plus their own hand), so hidden cards never
- * influence a decision.
+ * Bots decide from a BotObservation (public information plus their own hand) and the rng is only
+ * used to vary between near-equal options, so hidden cards never influence a decision.
  */
-export function stepBotAction(state: GameState): boolean {
+export function stepBotAction(state: GameState, rng: () => number = Math.random): boolean {
   if (state.phase === 'resolving_puppeteer') {
     const effect = state.pendingEffects[0];
     if (!effect || effect.type !== 'puppeteer') return false;
@@ -69,7 +51,7 @@ export function stepBotAction(state: GameState): boolean {
 
     const obs = buildBotObservation(state, pendingBot.id);
     const passes = new BotEvaluator(obs).scorePasses(state.nextTrickLeaderId === pendingBot.id);
-    const pass = pickBest(passes);
+    const pass = choosePass(passes, obs, getBotPersonality(pendingBot), rng);
     submitPuppeteerPass(state, pendingBot.id, pass.card.id);
     return true;
   }
@@ -93,14 +75,14 @@ export function stepBotAction(state: GameState): boolean {
     case 'predicting': {
       const evaluator = new BotEvaluator(buildBotObservation(state, bot.id));
       const bids = evaluator.scoreBids(state.settings.enforcePredictionRestriction);
-      submitPrediction(state, bot.id, pickBest(bids).bid);
+      submitPrediction(state, bot.id, chooseBid(bids, getBotPersonality(bot)));
       return true;
     }
 
     case 'playing': {
       const obs = buildBotObservation(state, bot.id);
       const plays = new BotEvaluator(obs).scorePlays();
-      const play = pickBest(plays);
+      const play = choosePlay(plays, obs, getBotPersonality(bot), rng);
       playCard(state, bot.id, play.card.id, play.choice);
       return true;
     }
