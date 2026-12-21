@@ -14,13 +14,16 @@ import {
 import {
   Card,
   ClientGameView,
-  PlayedTrickCard,
   SpecialCardId,
   SUITS,
 } from '../../shared/types.js';
 import { PlayerReactionBubble } from '../hooks/useNecronomiconSocket.js';
 import { getCardArtworkUrl } from '../cardArt.js';
+import { computeAwards } from '../gameStats.js';
+import { useSoundEnabled } from '../sound.js';
 import { CardView } from './CardView.js';
+import { formatPlayedBadge, LastTrickModal } from './LastTrickModal.js';
+import { RitualAwardsList, ScoreChart } from './ScoreChart.js';
 
 interface GameTableProps {
   view: ClientGameView;
@@ -161,29 +164,6 @@ function formatCompactCardTag(card: Card): string {
   }
 }
 
-function formatPlayedBadge(entry: PlayedTrickCard): string | null {
-  if (entry.swappedInByGraveRobber) return 'Swapped in';
-  if (entry.effective.shoggothMode) {
-    return entry.effective.shoggothMode === 'necromancer'
-      ? '🔮 As Necromancer'
-      : '🌙 As Lunatic';
-  }
-  if (
-    (entry.effective.kind === 'puppeteer' ||
-      entry.effective.kind === 'unreliable_narrator') &&
-    entry.effective.suit
-  ) {
-    const val = entry.effective.kind === 'puppeteer' ? '7½' : '9¾';
-    return `${SUIT_META[entry.effective.suit].symbol} ${
-      SUIT_META[entry.effective.suit].name
-    } ${val}`;
-  }
-  if (entry.effective.copiedFromDoppelganger) {
-    return 'Copied';
-  }
-  return null;
-}
-
 function getCardRuleSummary(card: Card, doppelgangerTarget: Card | null): string {
   if (card.kind === 'number' && card.suit && card.rank !== undefined) {
     return `${SUIT_META[card.suit].name} suit, rank ${card.rank} (1–13). Must follow lead suit if able.`;
@@ -213,7 +193,9 @@ export const GameTable: React.FC<GameTableProps> = ({
   );
   const [showReactions, setShowReactions] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [showLastTrick, setShowLastTrick] = useState(false);
   const [showTrumpInspector, setShowTrumpInspector] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useSoundEnabled();
   const [copiedLink, setCopiedLink] = useState(false);
   const [sweepVectors, setSweepVectors] = useState<Record<string, SweepVector> | null>(
     null
@@ -225,6 +207,17 @@ export const GameTable: React.FC<GameTableProps> = ({
   const you = view.players.find((p) => p.id === view.youId) ?? null;
   const isHost = view.youId === view.hostId;
   const isMyTurn = Boolean(view.youId && view.activePlayerId === view.youId);
+  const lastCompletedTrick = view.lastCompletedTrick ?? null;
+  const gameOverAwards = useMemo(
+    () => (view.phase === 'game_over' ? computeAwards(view.players) : []),
+    [view.phase, view.players]
+  );
+
+  useEffect(() => {
+    if (!lastCompletedTrick) {
+      setShowLastTrick(false);
+    }
+  }, [lastCompletedTrick]);
 
   const offlineHumans = useMemo(() => {
     if (view.phase === 'game_over') return [];
@@ -744,6 +737,27 @@ export const GameTable: React.FC<GameTableProps> = ({
             Room Code: <strong style={{ color: 'var(--gold-bright)' }}>{view.roomCode}</strong>
           </span>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <button
+              type="button"
+              className="btn"
+              disabled={!lastCompletedTrick}
+              onClick={() => {
+                setShowMenu(false);
+                setShowLastTrick(true);
+              }}
+            >
+              {lastCompletedTrick
+                ? `↺ Last Trick (#${lastCompletedTrick.trickNumber})`
+                : '↺ Last Trick'}
+            </button>
+            <button
+              type="button"
+              className={`btn ${soundEnabled ? 'btn-arcane' : ''}`}
+              aria-pressed={soundEnabled}
+              onClick={() => setSoundEnabled(!soundEnabled)}
+            >
+              {soundEnabled ? '🔊 Sound on' : '🔇 Sound off'}
+            </button>
             <button
               type="button"
               className="btn"
@@ -1329,7 +1343,9 @@ export const GameTable: React.FC<GameTableProps> = ({
 
         {/* Center Oval Felt Table Surface */}
         <main
-          className="oval-felt-surface"
+          className={`oval-felt-surface ${
+            view.phase === 'game_over' ? 'is-game-over' : ''
+          }`}
           onClick={(e) => {
             if (e.target === e.currentTarget && selectedHandCardId) {
               setSelectedHandCardId(null);
@@ -2015,7 +2031,7 @@ export const GameTable: React.FC<GameTableProps> = ({
 
         {/* Game Over View */}
         {view.phase === 'game_over' && (
-          <div className="phase-prompt-card" style={{ maxWidth: 660 }}>
+          <div className="phase-prompt-card game-over-card" style={{ maxWidth: 660 }}>
             <h2 className="prompt-title" style={{ fontSize: '1.3rem' }}>
               🏆{' '}
               {view.winnerIds
@@ -2070,7 +2086,7 @@ export const GameTable: React.FC<GameTableProps> = ({
               </table>
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
+            <div className="game-over-actions">
               <button type="button" className="btn" onClick={onOpenScorepad}>
                 📜 Full Grimoire Scorepad
               </button>
@@ -2093,6 +2109,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                 </>
               )}
             </div>
+
+            {/* Below the buttons, so Play Again needs no scrolling on a phone */}
+            <RitualAwardsList awards={gameOverAwards} players={view.players} />
+
+            <ScoreChart players={view.players} />
           </div>
         )}
           </div>
@@ -2533,6 +2554,17 @@ export const GameTable: React.FC<GameTableProps> = ({
             )}
           </div>
         </section>
+      )}
+
+      {showLastTrick && lastCompletedTrick && (
+        <LastTrickModal
+          trick={lastCompletedTrick}
+          players={view.players}
+          youId={view.youId}
+          trumpSuit={view.trumpSuit}
+          doppelgangerTarget={view.doppelgangerTarget}
+          onClose={() => setShowLastTrick(false)}
+        />
       )}
     </div>
   );

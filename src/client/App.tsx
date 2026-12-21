@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ClientGameView } from '../shared/types.js';
 import { GameTable } from './components/GameTable.js';
 import { LandingScreen } from './components/LandingScreen.js';
 import { LobbyScreen } from './components/LobbyScreen.js';
 import { RulesModal } from './components/RulesModal.js';
 import { ScorepadModal } from './components/ScorepadModal.js';
 import { useNecronomiconSocket } from './hooks/useNecronomiconSocket.js';
+import { playSound, useSoundEnabled } from './sound.js';
+import { soundsForTransition } from './soundEvents.js';
 
 export const App: React.FC = () => {
   const {
@@ -22,6 +25,20 @@ export const App: React.FC = () => {
 
   const [showRules, setShowRules] = useState(false);
   const [showScorepad, setShowScorepad] = useState(false);
+
+  // Arms first-gesture audio resume on page reload when sound is already enabled
+  useSoundEnabled();
+
+  const prevViewRef = useRef<ClientGameView | null>(null);
+  useEffect(() => {
+    const prev = prevViewRef.current;
+    prevViewRef.current = gameView;
+    if (!gameView) return;
+    const sounds = soundsForTransition(prev, gameView);
+    for (const name of sounds) {
+      playSound(name);
+    }
+  }, [gameView]);
 
   return (
     <>

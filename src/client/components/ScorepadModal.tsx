@@ -1,14 +1,22 @@
 import React, { useState } from 'react';
 import { ClientGameView } from '../../shared/types.js';
+import { computeAwards, computePlayerStats, formatSignedXp } from '../gameStats.js';
+import { RitualAwardsList, ScoreChart } from './ScoreChart.js';
 
 interface ScorepadModalProps {
   view: ClientGameView;
   onClose: () => void;
 }
 
+function formatSwing(swing: { round: number; delta: number } | null): string {
+  return swing ? `${formatSignedXp(swing.delta)} (R${swing.round})` : '—';
+}
+
 export const ScorepadModal: React.FC<ScorepadModalProps> = ({ view, onClose }) => {
-  const [tab, setTab] = useState<'scores' | 'log'>('scores');
+  const [tab, setTab] = useState<'scores' | 'chart' | 'log'>('scores');
   const completedRounds = view.players[0]?.history.length ?? 0;
+  const playerStats = tab === 'chart' ? computePlayerStats(view.players) : [];
+  const awards = tab === 'chart' ? computeAwards(view.players) : [];
 
   return (
     <div
@@ -34,12 +42,12 @@ export const ScorepadModal: React.FC<ScorepadModalProps> = ({ view, onClose }) =
         </div>
 
         <div className="modal-body">
-          <div className="preset-strip" role="tablist">
+          <div className="scorepad-tabs" role="tablist">
             <button
               type="button"
               role="tab"
               aria-selected={tab === 'scores'}
-              className={`btn preset-btn ${tab === 'scores' ? 'btn-primary' : ''}`}
+              className={`btn scorepad-tab-btn ${tab === 'scores' ? 'btn-primary' : ''}`}
               onClick={() => setTab('scores')}
             >
               Scorepad
@@ -47,8 +55,17 @@ export const ScorepadModal: React.FC<ScorepadModalProps> = ({ view, onClose }) =
             <button
               type="button"
               role="tab"
+              aria-selected={tab === 'chart'}
+              className={`btn scorepad-tab-btn ${tab === 'chart' ? 'btn-primary' : ''}`}
+              onClick={() => setTab('chart')}
+            >
+              Chart
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={tab === 'log'}
-              className={`btn preset-btn ${tab === 'log' ? 'btn-primary' : ''}`}
+              className={`btn scorepad-tab-btn ${tab === 'log' ? 'btn-primary' : ''}`}
               onClick={() => setTab('log')}
             >
               Ritual Log ({view.logs.length})
@@ -115,6 +132,67 @@ export const ScorepadModal: React.FC<ScorepadModalProps> = ({ view, onClose }) =
                 </tbody>
               </table>
             </div>
+          ) : tab === 'chart' ? (
+            completedRounds === 0 ? (
+              <div className="chart-empty-state">
+                <p>No completed rounds yet.</p>
+                <span>
+                  Finish Round 1 to see the XP progression chart, ritual awards, and player stats.
+                </span>
+              </div>
+            ) : (
+              <div className="chart-tab-content">
+                <ScoreChart players={view.players} />
+
+                <RitualAwardsList awards={awards} players={view.players} />
+
+                <div className="score-table-wrap">
+                  <table className="score-table">
+                    <thead>
+                      <tr>
+                        <th style={{ textAlign: 'left' }}>Cultist</th>
+                        <th>Hit Rate</th>
+                        <th>Blown Up</th>
+                        <th>Biggest Swing</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {playerStats.map((s) => (
+                        <tr key={s.playerId}>
+                          <td style={{ textAlign: 'left', fontWeight: 700 }}>{s.name}</td>
+                          <td>
+                            {Math.round(s.hitRate * 100)}%{' '}
+                            <span style={{ color: 'var(--text-muted)', fontSize: '0.76rem' }}>
+                              ({s.hits}/{s.rounds})
+                            </span>
+                          </td>
+                          <td>
+                            {s.dynamitedTricks > 0 ? (
+                              <span style={{ color: 'var(--warning)', fontWeight: 700 }}>
+                                🧨 {s.dynamitedTricks}
+                              </span>
+                            ) : (
+                              <span style={{ color: 'var(--text-muted)' }}>0</span>
+                            )}
+                          </td>
+                          <td
+                            className={
+                              s.biggestSwing
+                                ? s.biggestSwing.delta >= 0
+                                  ? 'delta-pos'
+                                  : 'delta-neg'
+                                : ''
+                            }
+                          >
+                            {formatSwing(s.biggestSwing)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {[...view.logs].reverse().map((entry) => (

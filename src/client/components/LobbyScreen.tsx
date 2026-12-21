@@ -10,6 +10,7 @@ import {
   SpecialCardId,
 } from '../../shared/types.js';
 import { getCardArtworkUrl } from '../cardArt.js';
+import { useSoundEnabled } from '../sound.js';
 
 const BOT_SPEED_PRESETS = [
   { label: 'Swift', ms: 400 },
@@ -36,6 +37,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   onOpenRules,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useSoundEnabled();
   const isHost = view.youId === view.hostId;
   const playerCount = view.players.length;
   const canStart = playerCount >= 3 && playerCount <= 8;
@@ -119,6 +121,14 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </button>
             <button type="button" className="btn" onClick={onOpenRules}>
               📖 Rules
+            </button>
+            <button
+              type="button"
+              className={`btn ${soundEnabled ? 'btn-arcane' : ''}`}
+              aria-pressed={soundEnabled}
+              onClick={() => setSoundEnabled(!soundEnabled)}
+            >
+              {soundEnabled ? '🔊 Sound on' : '🔇 Sound off'}
             </button>
           </div>
         </header>

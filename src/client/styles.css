@@ -2489,3 +2489,269 @@ select:focus-visible,
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
 }
+
+/* =========================================================
+   LAST TRICK MODAL
+   ========================================================= */
+.last-trick-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-gold);
+}
+
+.last-trick-summary.is-dynamited {
+  background: rgba(89, 32, 17, 0.55);
+  border-color: #ff8742;
+}
+
+.last-trick-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.92rem;
+  color: var(--gold-bright);
+}
+
+.last-trick-summary.is-dynamited .last-trick-outcome {
+  color: #ffd5bd;
+}
+
+.last-trick-sub {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.last-trick-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.last-trick-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 10px;
+}
+
+.last-trick-card-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 96px;
+}
+
+@media (min-width: 640px) {
+  .last-trick-card-item {
+    width: 112px;
+  }
+}
+
+.last-trick-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.last-trick-order {
+  color: var(--gold-soft);
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.last-trick-player-name {
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.last-trick-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+/* =========================================================
+   SCOREPAD 3-TAB BAR, CHART & RITUAL AWARDS
+   ========================================================= */
+.scorepad-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.scorepad-tab-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 8px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+@media (min-width: 640px) {
+  .scorepad-tab-btn {
+    min-height: var(--tap-min);
+    padding: 8px 14px;
+    font-size: 0.88rem;
+  }
+}
+
+.chart-tab-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.chart-empty-state {
+  padding: 20px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px dashed var(--border-subtle);
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chart-empty-state p {
+  margin: 0;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.score-chart-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(11, 9, 18, 0.72);
+  border: 1px solid var(--border-subtle);
+}
+
+.score-chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.score-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 12px;
+  padding-top: 2px;
+}
+
+.score-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.score-legend-name {
+  font-weight: 700;
+  color: var(--text-primary);
+  max-width: 105px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score-legend-xp {
+  color: var(--gold-soft);
+  font-weight: 700;
+}
+
+.ritual-awards-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ritual-awards-heading {
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--gold-soft);
+  text-align: center;
+}
+
+.ritual-awards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.ritual-award-card {
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid rgba(242, 207, 126, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+}
+
+.ritual-award-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+}
+
+.ritual-award-winner {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ritual-award-detail {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+/* Game Over Scrollability on Mobile & Desktop */
+.oval-felt-surface.is-game-over {
+  justify-content: flex-start;
+  padding-bottom: 14px;
+}
+
+.game-over-card .score-table-wrap {
+  max-height: none;
+}
+
+.game-over-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+@media (min-width: 900px) {
+  .oval-felt-surface.is-game-over {
+    justify-content: center;
+  }
+}
