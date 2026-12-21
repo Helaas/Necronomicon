@@ -102,28 +102,37 @@ export function useNecronomiconSocket() {
 
     ws.onopen = () => {
       setConnected(true);
-      if (pendingOutboundRef.current) {
-        ws.send(JSON.stringify(pendingOutboundRef.current));
-        pendingOutboundRef.current = null;
-        return;
+      const pending = pendingOutboundRef.current;
+      pendingOutboundRef.current = null;
+
+      // A queued create/join takes its own seat. Anything else (a card play, a bid) was tapped
+      // while the socket was down and only works once this new socket has its seat back, so the
+      // reconnect has to go out first.
+      const pendingTakesSeat =
+        pending?.type === 'create_room' || pending?.type === 'join_room';
+
+      if (!pendingTakesSeat) {
+        const stored = loadStoredSession();
+        const targetUrlRoom = getRoomCodeFromUrl();
+        const reconnectCode = targetUrlRoom ?? stored.roomCode;
+
+        if (
+          reconnectCode &&
+          stored.sessionToken &&
+          stored.roomCode === reconnectCode
+        ) {
+          ws.send(
+            JSON.stringify({
+              type: 'reconnect_room',
+              roomCode: reconnectCode,
+              sessionToken: stored.sessionToken,
+            } satisfies ClientMessage)
+          );
+        }
       }
 
-      const stored = loadStoredSession();
-      const targetUrlRoom = getRoomCodeFromUrl();
-      const reconnectCode = targetUrlRoom ?? stored.roomCode;
-
-      if (
-        reconnectCode &&
-        stored.sessionToken &&
-        stored.roomCode === reconnectCode
-      ) {
-        ws.send(
-          JSON.stringify({
-            type: 'reconnect_room',
-            roomCode: reconnectCode,
-            sessionToken: stored.sessionToken,
-          } satisfies ClientMessage)
-        );
+      if (pending) {
+        ws.send(JSON.stringify(pending));
       }
     };
 
