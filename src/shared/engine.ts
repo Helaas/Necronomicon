@@ -1,3 +1,4 @@
+import { BOT_PERSONALITIES } from './botPersonalities.js';
 import {
   buildDeck,
   formatCardName,
@@ -17,6 +18,7 @@ import {
   updateTrickLeadState,
 } from './rules.js';
 import {
+  BOT_PERSONALITY_IDS,
   BotPersonalityId,
   Card,
   ClientGameView,
@@ -60,6 +62,7 @@ export function createInitialGameState(
     id: hostId,
     name: hostName.trim() || 'Cultist 1',
     isBot: false,
+    botControlled: false,
     connected: true,
     seatIndex: 0,
     score: 0,
@@ -131,6 +134,7 @@ export function addPlayerToLobby(
     id: playerId,
     name: trimmed,
     isBot,
+    botControlled: false,
     connected: true,
     seatIndex: state.players.length,
     score: 0,
@@ -176,6 +180,122 @@ export function removePlayerFromLobby(state: GameState, targetPlayerId: string):
   addLog(state, `${removed.name} left the circle.`);
 }
 
+export function setBotPersonality(
+  state: GameState,
+  actorId: string,
+  playerId: string,
+  personality: BotPersonalityId
+): void {
+  if (state.phase !== 'lobby') {
+    throw new Error('Bot personalities can only be changed in the lobby.');
+  }
+  if (actorId !== state.hostId) {
+    throw new Error('Only the room host can change bot personalities.');
+  }
+  if (!(BOT_PERSONALITY_IDS as readonly string[]).includes(personality)) {
+    throw new Error('Unknown bot personality.');
+  }
+
+  const target = state.players.find((p) => p.id === playerId);
+  if (!target || !target.isBot) {
+    throw new Error('Only bot seats can be assigned a personality.');
+  }
+
+  const takenByOther = state.players.some(
+    (p) => p.id !== target.id && p.isBot && p.botPersonality === personality
+  );
+  if (takenByOther) {
+    throw new Error('Another bot at the table already has that personality.');
+  }
+
+  target.botPersonality = personality;
+  target.name = BOT_PERSONALITIES[personality].name;
+}
+
+export function movePlayerSeat(
+  state: GameState,
+  actorId: string,
+  playerId: string,
+  direction: -1 | 1
+): void {
+  if (state.phase !== 'lobby') {
+    throw new Error('Seating order can only be changed in the lobby.');
+  }
+  if (actorId !== state.hostId) {
+    throw new Error('Only the room host can reorder seating.');
+  }
+  if (direction !== -1 && direction !== 1) {
+    throw new Error('Direction must be -1 or 1.');
+  }
+
+  const idx = state.players.findIndex((p) => p.id === playerId);
+  if (idx === -1) {
+    throw new Error('Unknown player.');
+  }
+
+  const nextIdx = idx + direction;
+  if (nextIdx < 0 || nextIdx >= state.players.length) {
+    return;
+  }
+
+  const [moved] = state.players.splice(idx, 1);
+  state.players.splice(nextIdx, 0, moved);
+  state.players.forEach((p, i) => {
+    p.seatIndex = i;
+  });
+}
+
+export function isBotDriven(player: { isBot: boolean; botControlled?: boolean }): boolean {
+  return Boolean(player.isBot || player.botControlled);
+}
+
+export function handSeatToBot(
+  state: GameState,
+  actorId: string,
+  playerId: string
+): void {
+  if (state.phase === 'lobby' || state.phase === 'game_over') {
+    throw new Error('A bot can only take over a seat during a running game.');
+  }
+
+  const actor = state.players.find((p) => p.id === actorId);
+  if (!actor || actor.isBot || !actor.connected) {
+    throw new Error('Only a connected human player can hand a seat to a bot.');
+  }
+
+  const target = state.players.find((p) => p.id === playerId);
+  if (!target) {
+    throw new Error('Unknown player.');
+  }
+  if (target.isBot) {
+    throw new Error('That seat is already played by a bot.');
+  }
+  if (target.connected) {
+    throw new Error('Only an offline player can be handed over to a bot.');
+  }
+
+  if (actorId !== state.hostId && target.id !== state.hostId) {
+    throw new Error('Only the room host can hand an offline seat to a bot.');
+  }
+
+  if (target.botControlled) {
+    return;
+  }
+
+  target.botControlled = true;
+  addLog(state, `A bot plays for ${target.name} until they return.`, 'warning');
+}
+
+export function reclaimSeat(state: GameState, playerId: string): boolean {
+  const player = state.players.find((p) => p.id === playerId);
+  if (!player || !player.botControlled) {
+    return false;
+  }
+  player.botControlled = false;
+  addLog(state, `${player.name} is back and reclaimed their seat.`, 'highlight');
+  return true;
+}
+
 export function updateSettings(
   state: GameState,
   actorId: string,
@@ -199,7 +319,7 @@ export function updateSettings(
   if (partial.customMaxRounds !== undefined) {
     state.settings.customMaxRounds = partial.customMaxRounds;
   }
-  if (partial.botDelayMs !== undefined) {
+  if (typeof partial.botDelayMs === 'number' && Number.isFinite(partial.botDelayMs)) {
     state.settings.botDelayMs = Math.max(200, Math.min(3000, partial.botDelayMs));
   }
 
@@ -233,6 +353,7 @@ export function returnToLobby(state: GameState, actorId: string): void {
   state.trumpSuit = null;
   state.winnerIds = [];
   for (const p of state.players) {
+    p.botControlled = false;
     p.score = 0;
     p.hand = [];
     p.prediction = null;
@@ -264,6 +385,7 @@ export function startGame(
   state.maxRounds = getEffectiveMaxRounds(state);
   state.winnerIds = [];
 
+  // A seat handed to a bot stays with it in a rematch until its player returns
   for (const p of state.players) {
     p.score = 0;
     p.hand = [];
@@ -962,6 +1084,7 @@ export function buildClientGameView(
     name: p.name,
     isBot: p.isBot,
     botPersonality: p.botPersonality,
+    botControlled: Boolean(p.botControlled),
     connected: p.connected,
     seatIndex: p.seatIndex,
     score: p.score,

@@ -1,13 +1,28 @@
 import React, { useState } from 'react';
-import { describeBot } from '../../shared/botPersonalities.js';
+import { BOT_PERSONALITIES, describeBot } from '../../shared/botPersonalities.js';
 import { getOfficialMaxRounds, SPECIAL_CARD_META } from '../../shared/cards.js';
 import { ClientMessage } from '../../shared/protocol.js';
 import {
+  BOT_PERSONALITY_IDS,
+  BotPersonalityId,
   ClientGameView,
   SPECIAL_CARD_IDS,
   SpecialCardId,
 } from '../../shared/types.js';
 import { getCardArtworkUrl } from '../cardArt.js';
+
+const BOT_SPEED_PRESETS = [
+  { label: 'Swift', ms: 400 },
+  { label: 'Steady', ms: 850 },
+  { label: 'Slow', ms: 1500 },
+  { label: 'Ponderous', ms: 2500 },
+] as const;
+
+function formatBotSpeed(ms: number): string {
+  const preset = BOT_SPEED_PRESETS.find((p) => p.ms === ms);
+  const seconds = `${(ms / 1000).toFixed(2).replace(/\.?0+$/, '')}s`;
+  return preset ? `${preset.label} (${seconds})` : `${seconds}`;
+}
 
 interface LobbyScreenProps {
   view: ClientGameView;
@@ -121,7 +136,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </div>
 
             <ul className="seat-list">
-              {view.players.map((p) => (
+              {view.players.map((p, idx) => (
                 <li key={p.id} className="seat-row">
                   <div className="seat-meta">
                     <span
@@ -130,7 +145,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                     />
                     <div className="seat-identity">
                       <div className="seat-identity-line">
-                        <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <strong className="seat-player-name" title={p.name}>
                           {p.name}
                         </strong>
                         {p.id === view.youId && <span className="badge-tag">You</span>}
@@ -140,16 +155,81 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                       {p.isBot && <p className="seat-tagline">{describeBot(p)}</p>}
                     </div>
                   </div>
-                  {isHost && p.id !== view.youId && (
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      style={{ padding: '4px 12px', fontSize: '0.8rem' }}
-                      onClick={() => sendMessage({ type: 'remove_player', playerId: p.id })}
-                      aria-label={`Remove ${p.name}`}
-                    >
-                      Remove
-                    </button>
+                  {isHost && (
+                    <div className="seat-controls-row">
+                      <div className="seat-move-group">
+                        <button
+                          type="button"
+                          className="btn seat-move-btn"
+                          disabled={idx === 0}
+                          onClick={() =>
+                            sendMessage({ type: 'move_player', playerId: p.id, direction: -1 })
+                          }
+                          aria-label={`Move ${p.name} up`}
+                          title="Move seat up"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          className="btn seat-move-btn"
+                          disabled={idx === view.players.length - 1}
+                          onClick={() =>
+                            sendMessage({ type: 'move_player', playerId: p.id, direction: 1 })
+                          }
+                          aria-label={`Move ${p.name} down`}
+                          title="Move seat down"
+                        >
+                          ↓
+                        </button>
+                      </div>
+                      {p.isBot && (
+                        <select
+                          className="text-input seat-personality-select"
+                          aria-label={`Bot personality for ${p.name}`}
+                          value={p.botPersonality ?? ''}
+                          onChange={(e) => {
+                            const personality = e.target.value as BotPersonalityId;
+                            if (personality) {
+                              sendMessage({
+                                type: 'set_bot_personality',
+                                playerId: p.id,
+                                personality,
+                              });
+                            }
+                          }}
+                        >
+                          {!p.botPersonality && (
+                            <option value="" disabled>
+                              Select personality
+                            </option>
+                          )}
+                          {BOT_PERSONALITY_IDS.map((id) => {
+                            const pers = BOT_PERSONALITIES[id];
+                            const takenByOther = view.players.some(
+                              (other) =>
+                                other.id !== p.id && other.isBot && other.botPersonality === id
+                            );
+                            return (
+                              <option key={id} value={id} disabled={takenByOther}>
+                                {pers.name}
+                                {takenByOther ? ' (Seated)' : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      )}
+                      {p.id !== view.youId && (
+                        <button
+                          type="button"
+                          className="btn btn-danger seat-remove-btn"
+                          onClick={() => sendMessage({ type: 'remove_player', playerId: p.id })}
+                          aria-label={`Remove ${p.name}`}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
                   )}
                 </li>
               ))}
@@ -206,6 +286,40 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 <option value="8">Short Ritual (8 Rounds)</option>
                 <option value="10">Medium Ritual (10 Rounds)</option>
               </select>
+            </div>
+
+            <div className="field-group">
+              <span className="field-label" id="bot-speed-label">
+                Bot Speed
+              </span>
+              {isHost ? (
+                <div className="bot-speed-grid" role="group" aria-labelledby="bot-speed-label">
+                  {BOT_SPEED_PRESETS.map((preset) => {
+                    const active = view.settings.botDelayMs === preset.ms;
+                    return (
+                      <button
+                        key={preset.ms}
+                        type="button"
+                        aria-pressed={active}
+                        className={`btn bot-speed-btn ${active ? 'btn-arcane' : ''}`}
+                        onClick={() =>
+                          sendMessage({
+                            type: 'update_settings',
+                            settings: { botDelayMs: preset.ms },
+                          })
+                        }
+                      >
+                        <span>{preset.label}</span>
+                        <span className="bot-speed-ms">{preset.ms} ms</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="bot-speed-readonly" aria-labelledby="bot-speed-label">
+                  {formatBotSpeed(view.settings.botDelayMs)}
+                </div>
+              )}
             </div>
 
             <div className="field-group">

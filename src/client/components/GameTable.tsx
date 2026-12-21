@@ -226,6 +226,13 @@ export const GameTable: React.FC<GameTableProps> = ({
   const isHost = view.youId === view.hostId;
   const isMyTurn = Boolean(view.youId && view.activePlayerId === view.youId);
 
+  const offlineHumans = useMemo(() => {
+    if (view.phase === 'game_over') return [];
+    return view.players.filter(
+      (p) => !p.isBot && (!p.connected || Boolean(p.botControlled))
+    );
+  }, [view.phase, view.players]);
+
   // Clear stale selections when hand or phase changes
   useEffect(() => {
     if (
@@ -769,6 +776,54 @@ export const GameTable: React.FC<GameTableProps> = ({
         </div>
       )}
 
+      {/* Offline & Bot Takeover Notices (Normal Flow at Top of Table) */}
+      {offlineHumans.length > 0 && (
+        <div className="offline-banner-stack" role="status" aria-live="polite">
+          {offlineHumans.map((p) => {
+            const botPlaying = Boolean(p.botControlled);
+            const canTakeOver =
+              !botPlaying &&
+              !p.connected &&
+              Boolean(you && !you.isBot && you.connected && p.id !== you.id) &&
+              (isHost || p.id === view.hostId);
+
+            return (
+              <div
+                key={p.id}
+                className={`offline-banner-row ${botPlaying ? 'bot-active' : ''}`}
+              >
+                <span className="offline-banner-text">
+                  {botPlaying ? (
+                    <>
+                      🤖 A bot is playing for <strong>{p.name}</strong> until they return.
+                    </>
+                  ) : canTakeOver ? (
+                    <>
+                      <strong>{p.name}</strong> is offline
+                    </>
+                  ) : (
+                    <>
+                      <strong>{p.name}</strong> is offline — waiting for the host
+                    </>
+                  )}
+                </span>
+                {canTakeOver && (
+                  <button
+                    type="button"
+                    className="btn btn-primary offline-banner-btn"
+                    onClick={() =>
+                      sendMessage({ type: 'hand_seat_to_bot', playerId: p.id })
+                    }
+                  >
+                    Let a bot play
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* Tabletop Stage: True Oval Card Table on Desktop, Compact Horseshoe Felt on Mobile */}
       <div className="tabletop-stage">
         {you && leftNeighbor && rightNeighbor && opponents.length > 0 && (
@@ -1163,10 +1218,25 @@ export const GameTable: React.FC<GameTableProps> = ({
                       />
                       <span
                         className="seat-name"
-                        title={opp.isBot ? `${opp.name}, ${describeBot(opp)}` : opp.name}
+                        title={
+                          opp.isBot
+                            ? `${opp.name}, ${describeBot(opp)}`
+                            : opp.botControlled
+                            ? `${opp.name} — Bot playing until they return`
+                            : opp.name
+                        }
                       >
                         {opp.name}
                       </span>
+                      {opp.botControlled && (
+                        <span
+                          className="bot-takeover-badge"
+                          title="A bot is playing for this player until they return"
+                        >
+                          🤖
+                          <span className="desktop-only-inline"> Bot</span>
+                        </span>
+                      )}
                     </div>
                     {isDealer && (
                       <span
@@ -1628,6 +1698,14 @@ export const GameTable: React.FC<GameTableProps> = ({
                     <div className="bidding-row-left">
                       <span className="bidding-order-num">{idx + 1}</span>
                       <span className="bidding-player-name">{p.name}</span>
+                      {p.botControlled && (
+                        <span
+                          className="bidding-role-tag bot-takeover-tag"
+                          title="A bot is playing for this player until they return"
+                        >
+                          🤖 Bot
+                        </span>
+                      )}
                       {isYouRow && (
                         <span className="bidding-role-tag you-tag">You</span>
                       )}
@@ -1854,6 +1932,15 @@ export const GameTable: React.FC<GameTableProps> = ({
                         <td style={{ textAlign: 'left', fontWeight: 700 }}>
                           {p.readyForNextRound ? '✓ ' : ''}
                           {p.name}
+                          {p.botControlled && (
+                            <span
+                              className="bot-takeover-badge"
+                              style={{ marginLeft: 5 }}
+                              title="A bot is playing for this player until they return"
+                            >
+                              🤖
+                            </span>
+                          )}
                         </td>
                         <td>{latest?.finalPrediction ?? 0}</td>
                         <td>

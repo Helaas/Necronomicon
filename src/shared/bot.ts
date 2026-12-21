@@ -3,6 +3,7 @@ import { chooseBid, choosePass, choosePlay, getBotPersonality } from './botPerso
 import { BotEvaluator, pickBest } from './botStrategy.js';
 import {
   chooseTrumpSuit,
+  isBotDriven,
   playCard,
   resolveDeepOneChoice,
   resolveGraveRobberSwap,
@@ -45,7 +46,7 @@ export function stepBotAction(state: GameState, rng: () => number = Math.random)
     const effect = state.pendingEffects[0];
     if (!effect || effect.type !== 'puppeteer') return false;
     const pendingBot = state.players.find(
-      (p) => p.isBot && !effect.selections[p.id] && p.hand.length > 0
+      (p) => isBotDriven(p) && !effect.selections[p.id] && p.hand.length > 0
     );
     if (!pendingBot) return false;
 
@@ -58,7 +59,7 @@ export function stepBotAction(state: GameState, rng: () => number = Math.random)
 
   if (!state.activePlayerId) return false;
   const bot = state.players.find((p) => p.id === state.activePlayerId);
-  if (!bot || !bot.isBot) return false;
+  if (!bot || !isBotDriven(bot)) return false;
 
   switch (state.phase) {
     case 'choosing_trump': {

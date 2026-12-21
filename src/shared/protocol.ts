@@ -1,4 +1,10 @@
-import { ClientGameView, GameSettings, PlayCardChoice, Suit } from './types.js';
+import {
+  BotPersonalityId,
+  ClientGameView,
+  GameSettings,
+  PlayCardChoice,
+  Suit,
+} from './types.js';
 
 export type ClientMessage =
   | { type: 'create_room'; name: string; sessionToken?: string }
@@ -7,6 +13,9 @@ export type ClientMessage =
   | { type: 'leave_room' }
   | { type: 'add_bot' }
   | { type: 'remove_player'; playerId: string }
+  | { type: 'set_bot_personality'; playerId: string; personality: BotPersonalityId }
+  | { type: 'move_player'; playerId: string; direction: -1 | 1 }
+  | { type: 'hand_seat_to_bot'; playerId: string }
   | { type: 'update_settings'; settings: Partial<GameSettings> }
   | { type: 'start_game' }
   | { type: 'return_to_lobby' }

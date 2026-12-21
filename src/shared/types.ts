@@ -114,6 +114,8 @@ export interface PlayerState {
   isBot: boolean;
   /** Play style of a bot (absent for humans and for bots saved before personalities existed) */
   botPersonality?: BotPersonalityId;
+  /** True when a bot temporarily plays this offline human's seat */
+  botControlled: boolean;
   connected: boolean;
   seatIndex: number;
   score: number;
@@ -194,6 +196,7 @@ export interface PublicPlayerView {
   name: string;
   isBot: boolean;
   botPersonality?: BotPersonalityId;
+  botControlled?: boolean;
   connected: boolean;
   seatIndex: number;
   score: number;

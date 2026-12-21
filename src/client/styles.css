@@ -357,9 +357,8 @@ select:focus-visible,
 
 .seat-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: var(--bg-elevated);
@@ -371,22 +370,113 @@ select:focus-visible,
   align-items: center;
   gap: 10px;
   min-width: 0;
-}
-
-.seat-row > .btn {
-  flex-shrink: 0;
+  width: 100%;
 }
 
 .seat-identity {
+  flex: 1;
   min-width: 0;
 }
 
 .seat-identity-line {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 2px 10px;
+  gap: 6px;
   min-width: 0;
+}
+
+.seat-player-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seat-identity-line .badge-tag {
+  flex-shrink: 0;
+}
+
+.seat-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.seat-move-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.seat-move-btn {
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+  font-size: 0.95rem;
+}
+
+.seat-personality-select {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+
+.seat-remove-btn {
+  min-width: 42px;
+  min-height: 42px;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.bot-speed-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+@media (min-width: 500px) {
+  .bot-speed-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.bot-speed-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 8px;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 0.84rem;
+}
+
+.bot-speed-ms {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.bot-speed-btn.btn-arcane .bot-speed-ms {
+  color: #efe2ff;
+}
+
+.bot-speed-readonly {
+  min-height: 42px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: #0f0c1a;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
 }
 
 .seat-tagline {
@@ -624,6 +714,75 @@ select:focus-visible,
   .mobile-only-inline {
     display: none;
   }
+}
+
+/* Offline & Bot Takeover Notices (Normal flow directly below topbar) */
+.offline-banner-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px 8px;
+  background: rgba(14, 11, 24, 0.94);
+  border-bottom: 1px solid rgba(255, 190, 85, 0.32);
+  flex-shrink: 0;
+  max-height: 124px;
+  overflow-y: auto;
+}
+
+.offline-banner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(54, 34, 24, 0.72);
+  border: 1px solid rgba(255, 190, 85, 0.45);
+  font-size: 0.82rem;
+  color: #ffe8c2;
+  min-width: 0;
+}
+
+.offline-banner-row.bot-active {
+  background: rgba(46, 22, 71, 0.72);
+  border-color: rgba(197, 123, 255, 0.45);
+  color: #ebd0ff;
+}
+
+.offline-banner-text {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.3;
+}
+
+.offline-banner-btn {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bot-takeover-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(197, 123, 255, 0.24);
+  border: 1px solid rgba(197, 123, 255, 0.5);
+  color: #ebd0ff;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bidding-role-tag.bot-takeover-tag {
+  background: rgba(197, 123, 255, 0.22);
+  border: 1px solid rgba(197, 123, 255, 0.5);
+  color: #ebd0ff;
 }
 
 /* =========================================================

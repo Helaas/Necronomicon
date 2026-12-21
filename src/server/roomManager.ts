@@ -15,13 +15,18 @@ import {
   buildClientGameView,
   chooseTrumpSuit,
   createInitialGameState,
+  handSeatToBot,
+  isBotDriven,
   markReadyForNextRound,
+  movePlayerSeat,
   playCard,
+  reclaimSeat,
   removePlayerFromLobby,
   resolveDeepOneChoice,
   resolveGraveRobberSwap,
   resolveNarratorAdjustment,
   returnToLobby,
+  setBotPersonality,
   startGame,
   submitPrediction,
   submitPuppeteerPass,
@@ -309,6 +314,33 @@ export class RoomManager {
         break;
       }
 
+      case 'set_bot_personality': {
+        if (typeof msg.playerId !== 'string' || typeof msg.personality !== 'string') {
+          throw new Error('Invalid bot personality request.');
+        }
+        setBotPersonality(state, actorId, msg.playerId, msg.personality);
+        break;
+      }
+
+      case 'move_player': {
+        if (
+          typeof msg.playerId !== 'string' ||
+          (msg.direction !== -1 && msg.direction !== 1)
+        ) {
+          throw new Error('Invalid seat move request.');
+        }
+        movePlayerSeat(state, actorId, msg.playerId, msg.direction);
+        break;
+      }
+
+      case 'hand_seat_to_bot': {
+        if (typeof msg.playerId !== 'string') {
+          throw new Error('Invalid player id.');
+        }
+        handSeatToBot(state, actorId, msg.playerId);
+        break;
+      }
+
       case 'update_settings': {
         updateSettings(state, actorId, msg.settings);
         break;
@@ -441,24 +473,29 @@ export class RoomManager {
     }
 
     // 2. Check if a bot needs to act in the current phase
-    if (this.doesBotNeedToAct(state) && !room.botTimer) {
-      const delayMs =
-        state.phase === 'deep_one_trigger'
-          ? Math.max(2200, state.settings.botDelayMs)
-          : state.phase === 'predicting'
-          ? Math.max(1150, state.settings.botDelayMs)
-          : state.settings.botDelayMs;
-      room.botTimer = setTimeout(() => {
-        room.botTimer = null;
-        try {
-          const acted = stepBotAction(room.state);
-          if (acted) {
-            this.commit(room);
+    if (this.doesBotNeedToAct(state)) {
+      if (!room.botTimer) {
+        const delayMs =
+          state.phase === 'deep_one_trigger'
+            ? Math.max(2200, state.settings.botDelayMs)
+            : state.phase === 'predicting'
+            ? Math.max(1150, state.settings.botDelayMs)
+            : state.settings.botDelayMs;
+        room.botTimer = setTimeout(() => {
+          room.botTimer = null;
+          try {
+            const acted = stepBotAction(room.state);
+            if (acted) {
+              this.commit(room);
+            }
+          } catch (err) {
+            console.error('Bot step error:', err);
           }
-        } catch (err) {
-          console.error('Bot step error:', err);
-        }
-      }, delayMs);
+        }, delayMs);
+      }
+    } else if (room.botTimer) {
+      clearTimeout(room.botTimer);
+      room.botTimer = null;
     }
   }
 
@@ -467,13 +504,13 @@ export class RoomManager {
       const effect = state.pendingEffects[0];
       if (!effect || effect.type !== 'puppeteer') return false;
       return state.players.some(
-        (p) => p.isBot && !effect.selections[p.id] && p.hand.length > 0
+        (p) => isBotDriven(p) && !effect.selections[p.id] && p.hand.length > 0
       );
     }
 
     if (!state.activePlayerId) return false;
     const active = state.players.find((p) => p.id === state.activePlayerId);
-    if (!active || !active.isBot) return false;
+    if (!active || !isBotDriven(active)) return false;
 
     return (
       state.phase === 'choosing_trump' ||
@@ -503,6 +540,7 @@ export class RoomManager {
     const player = room.state.players.find((p) => p.id === playerId);
     if (player) {
       player.connected = true;
+      reclaimSeat(room.state, playerId);
     }
 
     room.updatedAt = Date.now();
@@ -655,6 +693,7 @@ export class RoomManager {
         snap.state.deepOneSwap = snap.state.deepOneSwap ?? null;
         for (const p of snap.state.players) {
           p.connected = p.isBot;
+          p.botControlled = p.botControlled ?? false;
           p.dynamitedWins = p.dynamitedWins ?? 0;
         }
         const room: ManagedRoom = {
