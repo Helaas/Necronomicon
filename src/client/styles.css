@@ -340,6 +340,11 @@ select:focus-visible,
   gap: 16px;
 }
 
+/* Without this a wide control (the bot personality select) stretches a panel past the screen */
+.lobby-grid > * {
+  min-width: 0;
+}
+
 @media (min-width: 760px) {
   .lobby-grid {
     grid-template-columns: 1fr 1.25fr;
