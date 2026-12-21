@@ -284,6 +284,24 @@ export const GameTable: React.FC<GameTableProps> = ({
     [view.yourHand, selectedHandCardId]
   );
 
+  // Trick cards the Grave Robber may take: everything except the Grave Robber itself
+  const robberTakeableCards = useMemo(() => {
+    const effect = view.activePendingEffect;
+    if (view.phase !== 'resolving_grave_robber' || !view.currentTrick) return [];
+    return view.currentTrick.cards
+      .map((entry) => entry.card)
+      .filter(
+        (card) =>
+          card.id !== 'grave_robber' &&
+          !(effect?.type === 'grave_robber' && card.id === effect.sourceCardId)
+      );
+  }, [view.phase, view.currentTrick, view.activePendingEffect]);
+
+  const selectedRobberTrickCard = useMemo(
+    () => robberTakeableCards.find((card) => card.id === selectedRobberTrickCardId) ?? null,
+    [robberTakeableCards, selectedRobberTrickCardId]
+  );
+
   const activePlayer = useMemo(
     () => view.players.find((p) => p.id === view.activePlayerId) ?? null,
     [view.players, view.activePlayerId]
@@ -1773,14 +1791,13 @@ export const GameTable: React.FC<GameTableProps> = ({
               <>
                 <p className="prompt-desc">
                   1. Choose a card from the trick below to take • 2. Tap a card in your
-                  hand to leave behind:
+                  hand to leave behind, then confirm the swap:
                 </p>
                 <div className="trick-cards-stage">
                   {view.currentTrick.cards.map((entry) => {
-                    const isSelfRobber =
-                      entry.card.id === 'grave_robber' ||
-                      (view.activePendingEffect?.type === 'grave_robber' &&
-                        entry.card.id === view.activePendingEffect.sourceCardId);
+                    const isSelfRobber = !robberTakeableCards.some(
+                      (card) => card.id === entry.card.id
+                    );
                     const picked = selectedRobberTrickCardId === entry.card.id;
                     return (
                       <CardView
@@ -1800,23 +1817,8 @@ export const GameTable: React.FC<GameTableProps> = ({
                     );
                   })}
                 </div>
-                {selectedRobberTrickCardId && selectedHandCardId && (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => {
-                      sendMessage({
-                        type: 'resolve_grave_robber',
-                        handCardId: selectedHandCardId,
-                        trickCardId: selectedRobberTrickCardId,
-                      });
-                      setSelectedRobberTrickCardId(null);
-                      setSelectedHandCardId(null);
-                    }}
-                  >
-                    Confirm Swap
-                  </button>
-                )}
+                {/* The swap is confirmed in the selected-card tray: that tray floats over the
+                    bottom of this panel, so a button here would sit hidden behind it. */}
               </>
             ) : (
               <p className="prompt-desc">
@@ -2221,6 +2223,63 @@ export const GameTable: React.FC<GameTableProps> = ({
                           Pass to {leftNeighbor?.name ?? 'Left'}
                         </button>
                       )}
+
+                    {view.phase === 'resolving_grave_robber' &&
+                      isMyTurn &&
+                      (selectedRobberTrickCard ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          style={{ flex: 1, whiteSpace: 'nowrap' }}
+                          onClick={() => {
+                            sendMessage({
+                              type: 'resolve_grave_robber',
+                              handCardId: selectedCard.id,
+                              trickCardId: selectedRobberTrickCard.id,
+                            });
+                            setSelectedRobberTrickCardId(null);
+                            setSelectedHandCardId(null);
+                          }}
+                        >
+                          Swap for {formatCardName(selectedRobberTrickCard)}
+                        </button>
+                      ) : (
+                        // The tray can cover the trick cards in the panel above, so offer
+                        // the same choice here.
+                        <div
+                          role="group"
+                          aria-label="Trick card to take"
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            alignItems: 'center',
+                            gap: 6,
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontSize: '0.8rem',
+                              fontWeight: 700,
+                              color: 'var(--gold-bright)',
+                            }}
+                          >
+                            Take:
+                          </span>
+                          {robberTakeableCards.map((card) => (
+                            <button
+                              key={card.id}
+                              type="button"
+                              className="btn"
+                              style={{ minHeight: 40, padding: '2px 10px', fontSize: '0.8rem' }}
+                              onClick={() => setSelectedRobberTrickCardId(card.id)}
+                            >
+                              {formatCardName(card)}
+                            </button>
+                          ))}
+                        </div>
+                      ))}
 
                     <button
                       type="button"
